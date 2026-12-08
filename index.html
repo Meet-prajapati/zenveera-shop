@@ -736,7 +736,7 @@
   function invPaper(){
     const s=state.settings,t=invTotals(inv),mut='style="color:var(--paper-muted)"';
     const line=(l,v,bold)=>`<tr><td colspan="4" class="n">${bold?'<b>'+l+'</b>':l}</td><td class="n">${bold?'<b>'+v+'</b>':v}</td></tr>`;
-    return `<div class="paper"><div class="ph"><div><h2>${esc(shopName())}</h2><small>${esc(s.address)}</small><br><small>${s.phone?'Contact: '+esc(s.phone):''}</small></div>
+    return `<div class="paper"><div class="ph"><div style="display:flex;gap:12px;align-items:flex-start"><div class="logo">${esc(shopName().charAt(0).toUpperCase())}</div><div><h2>${esc(shopName())}</h2><small>Shop No. 15, Sahjanand Shine, Near Guda Water Tank,<br>Vavol, Gandhinagar - 382016, Gujarat<br>Contact: +91 7990818211<br>Email: zenveeraworld2511@gmail.com</small></div></div>
     <div style="text-align:right"><b>INVOICE</b><br><small>No. ${esc(inv.no)}<br>${inv.date?dlong(inv.date):''}</small><br>
     <span class="stamp ${inv.status}">${{Paid:'PAID',Pending:'BILL PENDING',Partial:'PARTLY PAID'}[inv.status]}</span></div></div>
     <div style="margin-bottom:10px"><small ${mut}>Billed to</small><br><b>${esc(inv.cust)||'Customer name'}</b>${inv.caddr?'<br>'+esc(inv.caddr):''}${inv.phone?'<br>'+esc(inv.phone):''}</div>
@@ -770,7 +770,7 @@
     const f=(k,l,type,full)=>`<div class="fld ${full?'full':''}"><label for="i_${k}">${l}</label><input id="i_${k}" type="${type}" ${type==='number'?'min="0" step="any" inputmode="decimal"':''} data-ic="${k}" value="${esc(inv[k])}"></div>`;
     const sel=(k,l,o)=>`<div class="fld"><label for="i_${k}">${l}</label><select id="i_${k}" data-ic="${k}">${o.map(v=>`<option ${v===inv[k]?'selected':''}>${v}</option>`).join('')}</select></div>`;
     const s=state.settings;
-    return `<div class="view"><div class="head noprint"><h1>Invoice</h1><p>${s.address&&s.phone?'Make, save and track bills.':'Add your address and contact number in Settings so they show on the bill.'}</p></div>
+    return `<div class="view"><div class="head noprint"><h1>Invoice</h1><p>${'Make, save and track bills.'}</p></div>
     <div class="split"><section class="card form noprint"><h2>${inv.id?'Edit bill':'New bill'}</h2><div class="grid2">
     ${f('no','Invoice no.','text')}${f('date','Date','date')}${f('cust','Customer name','text',1)}${f('phone','Phone (optional)','text',1)}${f('caddr','Customer address (optional)','text',1)}</div>
     <h2 style="margin:16px 0 8px">Items (product, qty, rate)</h2><div id="irows">${invRows()}</div><button class="btn ghost sm" id="addrow">+ Add item</button>
