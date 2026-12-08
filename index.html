@@ -1,4 +1,4 @@
-  <!doctype html>
+<!doctype html>
   <html lang="en">
   <head>
   <meta charset="utf-8">
@@ -274,6 +274,11 @@
     .scroll{overflow:visible}
   }
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+    .combo{position:relative;min-width:0}
+  .combo ul{position:absolute;left:0;top:50px;z-index:25;min-width:100%;width:max-content;max-width:min(320px,85vw);max-height:240px;overflow-y:auto;margin:0;padding:4px;list-style:none;background:var(--field);border:1.5px solid var(--field-line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+  .combo li{padding:10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:14px}
+  .combo li small{color:var(--muted)} .combo li.hi,.combo li:hover{background:var(--blue-soft)}
+  .irow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px} .irow>.combo{grid-column:1/-1}
   </style>
   </head>
   <body>
@@ -912,6 +917,36 @@
       if(e.target.id==='logout'){await sb.auth.signOut()}
     });
   }
+
+  /* ---------- type-to-search product boxes ---------- */
+  function searchable(sel){
+    const opts=[...sel.options].map(o=>o.value);
+    if(sel.dataset.combo||!opts.some(v=>names().includes(v)))return;
+    sel.dataset.combo=1;
+    const box=document.createElement('div'),inp=document.createElement('input'),ul=document.createElement('ul');
+    box.className='combo';inp.type='text';inp.autocomplete='off';inp.placeholder='Type product name';inp.setAttribute('aria-label','Search product');ul.hidden=true;
+    sel.before(box);box.append(inp,ul,sel);sel.hidden=true;
+    const proto=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');
+    const label=()=>sel.options[sel.selectedIndex]?.text||'';
+    Object.defineProperty(sel,'value',{get(){return proto.get.call(sel)},set(v){proto.set.call(sel,v);inp.value=label()}});
+    inp.value=label();let found=[],hi=0;
+    const show=q=>{found=[...sel.options].filter(o=>o.text.toLowerCase().includes(q.trim().toLowerCase()));
+      ul.innerHTML=found.map((o,i)=>`<li data-n="${i}" class="${i===hi?'hi':''}">${esc(o.text)}${names().includes(o.value)?`<small>stock ${stockOf(o.value)}</small>`:''}</li>`).join('')||'<li>No matching product</li>';ul.hidden=false};
+    const close=()=>{ul.hidden=true;inp.value=label()};
+    const pick=o=>{if(!o)return;sel.value=o.value;close();['input','change'].forEach(n=>sel.dispatchEvent(new Event(n,{bubbles:true})))};
+    inp.addEventListener('focus',()=>{hi=0;inp.select();show('')});
+    inp.addEventListener('click',()=>{if(ul.hidden){inp.select();show('')}});
+    inp.addEventListener('input',e=>{e.stopPropagation();hi=0;show(inp.value)});
+    inp.addEventListener('change',e=>e.stopPropagation());
+    inp.addEventListener('blur',close);
+    inp.addEventListener('keydown',e=>{
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();hi=Math.max(0,Math.min(found.length-1,hi+(e.key==='ArrowDown'?1:-1)));show(inp.value===label()?'':inp.value);ul.children[hi]?.scrollIntoView({block:'nearest'})}
+      if(e.key==='Enter'){e.preventDefault();if(!ul.hidden)pick(found[hi])}
+      if(e.key==='Escape')close()});
+    ul.addEventListener('mousedown',e=>e.preventDefault());
+    ul.addEventListener('click',e=>{e.preventDefault();const li=e.target.closest('[data-n]');if(li)pick(found[+li.dataset.n])});
+  }
+  new MutationObserver(()=>document.querySelectorAll('#shell select:not([data-combo])').forEach(searchable)).observe($('#shell'),{childList:true,subtree:true});
 
   /* ---------- router ---------- */
   const head=(t,p)=>`<div class="head"><h1>${t}</h1><p>${p}</p></div>`;
