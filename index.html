@@ -75,7 +75,7 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .step button:last-child{background:var(--btn-orange)}
 .step input{text-align:center;font-weight:700;font-size:17px;padding:0}
 .seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--surface2)}
-.seg button{flex:1;height:38px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted);transition:background .15s,color .15s}
+.seg button{flex:1;min-width:0;padding:0 4px;height:38px;border:0;border-radius:9px;background:transparent;font-weight:600;color:var(--muted);transition:background .15s,color .15s}
 .seg button.on{background:var(--surface);color:var(--blue);box-shadow:0 1px 3px rgba(20,33,61,.18)}
 .calc{margin-top:12px;padding:10px 12px;border-radius:10px;background:var(--blue-soft);font-size:14px;display:flex;flex-wrap:wrap;gap:6px 16px}
 .calc:empty{display:none}
@@ -89,6 +89,21 @@ input:focus,select:focus{border-color:var(--blue);outline:none;box-shadow:0 0 0 
 .btn.sm{height:38px;font-size:13px;padding:0 14px;flex:0 0 auto}
 
 .sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.tbg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.tbg.sx{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.tbg select{height:42px}
+.tbg label{font-size:13px;font-weight:600;color:var(--muted)}
+.tbg .chip{flex:none;white-space:nowrap}
+.pbt{font-size:12px}
+.pbt th,.pbt td{padding:7px 3px}
+.pbt th{font-size:10px;letter-spacing:0}
+@media (min-width:600px){.pbt th,.pbt td{padding:7px 10px}.pbt th{font-size:11px;letter-spacing:.05em}}
+.pbt th,.pbt td{color:var(--fg);border-bottom:1px solid var(--line)}
+.pbt th{color:var(--muted)}
+.pbt tfoot td{border-top:2px solid var(--fg)}
+.pbt td.rto{color:var(--bad);font-weight:700}
+.pbt td.ret{color:var(--orange-ink);font-weight:700}
+.sum.six{grid-template-columns:repeat(2,minmax(0,1fr))}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
 .tile span{display:block;font-size:12px;color:var(--muted);font-weight:600}
 .tile strong{display:block;font:700 22px var(--f-head);margin-top:2px;font-variant-numeric:tabular-nums}
@@ -241,6 +256,7 @@ nav.side .badge{position:static;margin-left:auto}
   .dash{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
   .stockgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sum{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sum.six{grid-template-columns:repeat(3,minmax(0,1fr))}
   .pt{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media print{
@@ -298,8 +314,8 @@ nav.side .badge{position:static;margin-left:auto}
 /* =====================================================================
    STEP 1: paste your two Supabase values here (see SETUP-STEPS file).
    ===================================================================== */
-const SUPABASE_URL='https://jetqythzhcfygjpokvzc.supabase.co';
-const SUPABASE_KEY='sb_publishable_VLT09GdC03Od7anoVtPtaA_LsXP2osb';
+const SUPABASE_URL='PASTE_YOUR_PROJECT_URL_HERE';
+const SUPABASE_KEY='PASTE_YOUR_ANON_PUBLIC_KEY_HERE';
 /* ===================================================================== */
 
 const $=s=>document.querySelector(s);
@@ -420,6 +436,9 @@ function crud(cfg){
         if(st){const i=st.parentNode.querySelector('input');i.value=Math.max(1,(+i.value||1)+(+st.dataset.step));calc();return}
         const chip=e.target.closest('[data-tb]');
         if(chip){tb[chip.dataset.tb]=chip.dataset.v;chip.parentNode.querySelectorAll('[data-tb]').forEach(b=>b.classList.toggle('on',b===chip));refresh();return}
+        const cl=e.target.closest('[data-tbclear]');
+        if(cl){cl.dataset.tbclear.split(',').forEach(k=>{tb[k]='';const i=$('#tb [data-tbd="'+k+'"]');if(i)i.value=''});refresh();return}
+        if(e.target.closest('[data-tbtoday]')){tb.from=tb.to=TODAY;['from','to'].forEach(k=>{const i=$('#tb [data-tbd="'+k+'"]');if(i)i.value=TODAY});refresh();return}
         const ed=e.target.closest('[data-edit]');
         if(ed){const en=state[cfg.key].find(x=>x.id==ed.dataset.edit);editId=en.id;
           cfg.fields.forEach(f=>set(f,en[f.id]??''));calc();
@@ -486,11 +505,18 @@ const shopSale=crud({key:'sales',add:'Add shop sale',btn:'Add sale',done:'Sale a
   card:e=>({t:`${esc(e.p)} &times; ${e.q}`,s:`${inr(e.price)} each${e.disc?` &middot; discount ${inr(e.disc)}`:''} &middot; cost ${inr(e.cost)}`,
     r:inr(saleAmt(e)),tag:`<span class="tag ${e.mode}">${e.mode}</span>`})});
 
-const orders=crud({key:'orders',add:'Add online order',btn:'Add order',done:'Order added',empty:'No orders for this platform yet.',
-  tb:{plat:'All'},
-  toolbar:tb=>['All',...PLATS].map(p=>`<button class="chip ${tb.plat===p?'on':''}" data-tb="plat" data-v="${p}">${p}</button>`).join(''),
-  visible:(e,tb)=>tb.plat==='All'||e.plat===tb.plat,
-  fields:[dateF(),{id:'plat',label:'Platform',type:'seg',opts:PLATS,def:'Amazon',keep:true},
+const ordDate=(e,tb)=>(!tb.from||e.d>=tb.from)&&(!tb.to||e.d<=tb.to);
+const ordSearch=(e,tb)=>{const q=(tb.q||'').trim().toLowerCase();return !q||String(e.oid).toLowerCase().includes(q)||String(e.p).toLowerCase().includes(q)};
+const chipsFor=(key,vals,cur,allLabel)=>vals.map(v=>`<button class="chip ${cur===v?'on':''}" data-tb="${key}" data-v="${v}">${v==='All'?allLabel:v}</button>`).join('');
+const orders=crud({key:'orders',add:'Add online order',btn:'Add order',done:'Order added',empty:'No orders match these filters.',
+  tb:{plat:'All',status:'All',from:'',to:'',q:''},
+  toolbar:tb=>`<div class="tbg"><input id="oq" type="text" data-tbd="q" value="${esc(tb.q)}" placeholder="Search order ID or product" aria-label="Search orders"></div>
+    <div class="tbg"><label for="ofrom">From</label><input id="ofrom" type="date" data-tbd="from" value="${tb.from}"><label for="oto">To</label><input id="oto" type="date" data-tbd="to" value="${tb.to}">
+      <button class="chip" data-tbtoday>Today</button><button class="chip" data-tbclear="from,to">All dates</button></div>
+    <div class="tbg sx">${chipsFor('plat',['All',...PLATS],tb.plat,'All platforms')}</div>
+    <div class="tbg sx">${chipsFor('status',['All',...STATUS],tb.status,'All status')}</div>`,
+  visible:(e,tb)=>ordDate(e,tb)&&ordSearch(e,tb)&&(tb.plat==='All'||e.plat===tb.plat)&&(tb.status==='All'||e.status===tb.status),
+  fields:[Object.assign(dateF(),{full:true}),{id:'plat',label:'Platform',type:'seg',opts:PLATS,def:'Amazon',keep:true,full:true},
     {id:'oid',label:'Order ID',type:'text',req:true,full:true,ph:'e.g. 402-1234567-8901234'},
     {id:'p',label:'Product',type:'select',opts:names,def:()=>names()[0],full:true,keep:true,req:true},
     {id:'q',label:'Quantity',type:'step',def:1,full:true},
@@ -500,14 +526,29 @@ const orders=crud({key:'orders',add:'Add online order',btn:'Add order',done:'Ord
   onField:(id,setf,v)=>{if(id==='p')setf('price',LIST[v.p]??'')},
   calc:v=>`<span>Order value <b>${inr((+v.price||0)*(+v.q||0))}</b></span><span>After fee <b>${inr((+v.price||0)*(+v.q||0)-(+v.fee||0))}</b></span>`,
   build:v=>({d:v.d,plat:v.plat,oid:v.oid.trim(),p:v.p,q:iq(v.q),price:+v.price,fee:+v.fee||0,status:v.status}),
-  summary:items=>{const c=s=>items.filter(x=>x.status===s).length;
-    return `<div class="sum">${tile('Orders',items.length,'b')}${tile('Delivered',c('Delivered'),'g')}${tile('Returned / RTO',c('Returned')+c('RTO'),'o')}${tile('Cancelled',c('Cancelled'))}</div>`},
+  summary:(items,tb)=>{
+    const base=state.orders.filter(e=>ordDate(e,tb)&&ordSearch(e,tb));
+    const scope=base.filter(e=>tb.plat==='All'||e.plat===tb.plat);
+    const c=(arr,s)=>arr.filter(x=>x.status===s).length;
+    const period=(tb.from||tb.to)?(tb.from?dlong(tb.from):'start')+' to '+(tb.to?dlong(tb.to):'today'):'all dates';
+    const row=(label,arr)=>`<tr><td>${label}</td><td class="n">${arr.length}</td><td class="n">${c(arr,'Delivered')}</td><td class="n ret">${c(arr,'Returned')}</td><td class="n rto">${c(arr,'RTO')}</td><td class="n">${c(arr,'Cancelled')}</td></tr>`;
+    return `<div class="sum six">${tile('Orders',scope.length,'b')}${tile('In progress',c(scope,'Placed')+c(scope,'Shipped'))}${tile('Delivered',c(scope,'Delivered'),'g')}
+      ${tile('Returned',c(scope,'Returned'),'o')}${tile('RTO',c(scope,'RTO'),'o')}${tile('Cancelled',c(scope,'Cancelled'))}</div>
+    <section class="card" style="margin-bottom:12px"><h3>By platform &middot; ${period}</h3><div class="scroll"><table class="pbt"><thead><tr><th>Platform</th><th class="n">Orders</th><th class="n">Delivered</th><th class="n">Returned</th><th class="n">RTO</th><th class="n">Cancelled</th></tr></thead><tbody>
+      ${PLATS.map(p=>row(p,base.filter(x=>x.plat===p))).join('')}</tbody><tfoot>${row('Total',base)}</tfoot></table></div></section>
+    <p class="hint" style="margin:0 0 10px">Showing ${items.length} of ${state.orders.length} orders. Each order is counted once, by its current status.</p>`},
   card:e=>({t:`${esc(e.p)} &times; ${e.q}`,s:`${esc(e.oid)} &middot; ${dshort(e.d)}`,r:inr(e.price*e.q),
     tag:`<span class="tag ${e.plat}">${e.plat}</span>`,
     extra:`<select data-status="${e.id}" aria-label="Order status">${STATUS.map(s=>`<option ${s===e.status?'selected':''}>${s}</option>`).join('')}</select><span class="tag ${e.status}">${e.status}</span>`})});
 
-const purchases=crud({key:'purchases',add:'Add purchase',btn:'Add purchase',done:'Purchase added',empty:'No purchases yet.',
-  visible:()=>true,
+const purSearch=(e,tb)=>{const q=(tb.q||'').trim().toLowerCase();return !q||String(e.p).toLowerCase().includes(q)||String(e.sup).toLowerCase().includes(q)};
+const purchases=crud({key:'purchases',add:'Add purchase',btn:'Add purchase',done:'Purchase added',empty:'No purchases match these filters.',
+  tb:{prod:'',q:'',from:'',to:''},
+  toolbar:tb=>`<div class="tbg"><select id="pfprod" data-tbd="prod" aria-label="Filter by product"><option value="">All products</option>${names().map(n=>`<option value="${esc(n)}" ${tb.prod===n?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+    <div class="tbg"><input id="pfq" type="text" data-tbd="q" value="${esc(tb.q)}" placeholder="Search product or supplier" aria-label="Search purchases"></div>
+    <div class="tbg"><label for="pffrom">From</label><input id="pffrom" type="date" data-tbd="from" value="${tb.from}"><label for="pfto">To</label><input id="pfto" type="date" data-tbd="to" value="${tb.to}">
+      <button class="chip" data-tbtoday>Today</button><button class="chip" data-tbclear="from,to">All dates</button></div>`,
+  visible:(e,tb)=>(!tb.prod||e.p===tb.prod)&&purSearch(e,tb)&&ordDate(e,tb),
   onField:(id,setf,v)=>{if(id==='p'){const l=lastLot(v.p);if(l){setf('sup',l.sup);setf('rate',l.rate)}}},
   fields:[dateF(),{id:'p',label:'Product',type:'select',opts:names,def:()=>names()[0],keep:true,req:true},
     {id:'sup',label:'Bought from',type:'text',req:true,full:true,ph:'Supplier name'},
@@ -516,7 +557,9 @@ const purchases=crud({key:'purchases',add:'Add purchase',btn:'Add purchase',done
     {id:'tr',label:'Transport (total, if any)',type:'number',def:0}],
   calc:v=>{const q=+v.q||1,r=+v.rate||0,t=+v.tr||0;return `<span>Lot total <b>${inr(q*r+t)}</b></span><span>Final cost each <b>${inr((q*r+t)/q)}</b></span>`},
   build:v=>({d:v.d,p:v.p,sup:v.sup.trim(),q:iq(v.q),rate:+v.rate,tr:+v.tr||0}),
-  summary:items=>`<div class="sum">${tile('Lots',items.length,'b')}${tile('Units bought',sum(items,x=>x.q))}${tile('Spent',inr(sum(items,x=>x.q*x.rate+x.tr)),'o')}${tile('Transport',inr(sum(items,x=>x.tr)))}</div>`,
+  summary:(items,tb)=>`<div class="sum">${tile('Lots',items.length,'b')}${tile('Units bought',sum(items,x=>x.q))}${tile('Spent',inr(sum(items,x=>x.q*x.rate+x.tr)),'o')}${tile('Transport',inr(sum(items,x=>x.tr)))}</div>
+    ${tb.prod&&LIST[tb.prod]!==undefined?`<p class="hint" style="margin:0 0 10px">${esc(tb.prod)}: <b>${stockOf(tb.prod)}</b> units in stock now &middot; average cost <b>${inr(avgCost(tb.prod))}</b> each (all purchases)</p>`:''}
+    <p class="hint" style="margin:0 0 10px">Showing ${items.length} of ${state.purchases.length} purchases.</p>`,
   card:e=>({t:`${esc(e.p)} &times; ${e.q}`,s:`${esc(e.sup)} &middot; ${dshort(e.d)} &middot; ${inr(e.rate)} each${e.tr?` + ${inr(e.tr)} transport`:''}`,
     r:inr((e.q*e.rate+e.tr)/e.q)+' ea',tag:`<span class="tag">Final cost</span>`})});
 
