@@ -672,10 +672,12 @@
       state.purchases.push(data);toast(q+' added to '+p);draw()}
   });
   document.addEventListener('input',e=>{if(e.target.matches('[data-rsq]'))rsCalc(e.target.closest('.stock'))});
+  document.addEventListener('input',e=>{if(e.target.id!=='stsearch')return;stSearch=e.target.value;const q=stSearch.trim().toLowerCase();
+    document.querySelectorAll('.stock[data-p]').forEach(a=>a.hidden=!!q&&!a.dataset.p.toLowerCase().includes(q))});
   function stockView(){
-    return `<div class="view"><div class="head"><h1>Stock</h1><p>Red alert shows when a product reaches its alert level. Tap Restock, enter the quantity, done. Supplier and price come from the last purchase.</p></div>${alertHTML(true)}<div class="stockgrid">${names().map(n=>{
+    return `<div class="view"><div class="head"><h1>Stock</h1><p>Red alert shows when a product reaches its alert level. Tap Restock, enter the quantity, done. Supplier and price come from the last purchase.</p></div><div class="fld" style="margin-bottom:14px"><input id="stsearch" type="text" placeholder="Search product" aria-label="Search stock" value="${esc(stSearch)}"></div>${alertHTML(true)}<div class="stockgrid">${names().map(n=>{
       const s=stockOf(n),lots=state.purchases.filter(x=>x.p===n).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id),ac=avgCost(n),l=lots[0],tp=l?l.tr/l.q:0,low=s<=LIM[n];
-      return `<article class="stock ${low?'low':''}" data-p="${esc(n)}"><div class="t"><div class="nm">${thumb(n)}<b>${esc(n)}</b></div>${s<=0?'<span class="tag RTO">Out of stock</span>':low?'<span class="tag RTO">Low stock</span>':'<span class="tag Delivered">In stock</span>'}</div>
+      return `<article class="stock ${low?'low':''}" data-p="${esc(n)}" ${stSearch.trim()&&!n.toLowerCase().includes(stSearch.trim().toLowerCase())?'hidden':''}><div class="t"><div class="nm">${thumb(n)}<b>${esc(n)}</b></div>${s<=0?'<span class="tag RTO">Out of stock</span>':low?'<span class="tag RTO">Low stock</span>':'<span class="tag Delivered">In stock</span>'}</div>
         <div class="q" style="margin-top:10px">${s}<small>units</small></div>
         <div class="meta"><span>Avg cost <b>${inr(ac)}</b></span><span>Stock value <b>${inr(Math.max(0,s)*ac)}</b></span><span>Selling <b>${inr(LIST[n])}</b></span></div>
         ${l?`<div class="btns" style="margin:0 0 10px"><button class="btn sm ${low?'':'blue'}" data-rs>+ Restock</button></div>
@@ -861,12 +863,12 @@
     return sb.storage.from('product-photos').getPublicUrl(path).data.publicUrl;
   }
   async function removePhoto(url){try{if(url&&url.includes('/product-photos/'))await sb.storage.from('product-photos').remove([decodeURIComponent(url.split('/product-photos/')[1].split('?')[0])])}catch(e){}}
-  let pEdit=null;
+  let pEdit=null,pSearch='',stSearch='';
   function productList(){
-    const l=state.products.slice().sort((a,b)=>a.name.localeCompare(b.name));
+    const l=state.products.filter(x=>!pSearch.trim()||x.name.toLowerCase().includes(pSearch.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
     $('#plist').innerHTML=l.length?l.map(x=>`<article class="item"><div class="main flex">${thumb(x.name)}<div><b>${esc(x.name)}</b><span>Sells at ${inr(x.price)} &middot; alert at ${x.low_limit} &middot; stock ${stockOf(x.name)}</span></div></div><div></div>
       <div class="acts"><button data-pedit="${x.id}">Edit</button><button class="del" data-pdel="${x.id}">Delete</button></div></article>`).join('')
-      :'<div class="empty">No products yet. Add your first one.</div>';
+      :`<div class="empty">${pSearch.trim()?'No product matches your search.':'No products yet. Add your first one.'}</div>`;
   }
   function productsView(){
     return `<div class="view"><div class="head"><h1>Products</h1><p>Add each product once. Its selling price, alert level and photo live here.</p></div>
@@ -876,10 +878,11 @@
     <div class="fld"><label for="pl">Alert when stock is at</label><input id="pl" type="number" inputmode="numeric" min="0" value="10"></div>
     <div class="fld full"><label for="pf">Photo (optional)</label><input id="pf" type="file" accept="image/*"></div></div>
     <div class="btns"><button class="btn ghost" id="pcancel" hidden>Cancel</button><button class="btn" id="psave">Add product</button></div></section>
-    <section><div class="list" id="plist"></div></section></div></div>`;
+    <section><div class="fld" style="margin-bottom:12px"><input id="psearch" type="text" placeholder="Search product" aria-label="Search products" value="${esc(pSearch)}"></div><div class="list" id="plist"></div></section></div></div>`;
   }
   function productsMount(){
     const root=$('#view');productList();
+    root.addEventListener('input',e=>{if(e.target.id==='psearch'){pSearch=e.target.value;productList()}});
     const stop=()=>{pEdit=null;$('#pt').textContent='Add product';$('#psave').textContent='Add product';$('#pcancel').hidden=true;
       $('#pn').value='';$('#pn').readOnly=false;$('#pp').value='';$('#pl').value=10;$('#pf').value=''};
     root.addEventListener('click',async e=>{
