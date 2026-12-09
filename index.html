@@ -279,6 +279,7 @@
   .combo li{padding:10px;border-radius:8px;cursor:pointer;display:flex;justify-content:space-between;gap:14px}
   .combo li small{color:var(--muted)} .combo li.hi,.combo li:hover{background:var(--blue-soft)}
   .irow{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px} .irow>.combo{grid-column:1/-1}
+  .btn.armed{background:var(--btn-red)}
   </style>
   </head>
   <body>
@@ -419,7 +420,7 @@
     const set=(f,v)=>{const el=$('#f_'+f.id);if(f.type==='seg'){el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v))}else el.value=v};
     const vals=()=>Object.fromEntries(cfg.fields.map(f=>[f.id,get(f)]));
     const setById=(id,v)=>set(cfg.fields.find(f=>f.id===id),v);
-    const calc=()=>{const c=$('#calc');if(c)c.innerHTML=cfg.calc?cfg.calc(vals()):''};
+    const calc=()=>{const c=$('#calc');if(c)c.innerHTML=cfg.calc?cfg.calc(vals(),editId):''};
     const reset=(keepAll)=>{cfg.fields.forEach(f=>{if(keepAll&&f.keep)return;const d=typeof f.def==='function'?f.def():f.def;set(f,d??'')});
       if(cfg.onField)cfg.onField('p',setById,vals());calc()};
     const refresh=()=>{
@@ -466,6 +467,7 @@
           if(e.target.id==='save'){
             const btn=e.target,v=vals(),miss=cfg.fields.find(f=>f.req&&!String(v[f.id]).trim());
             if(miss){toast('Please fill: '+miss.label);return}
+            if(cfg.check){const m=cfg.check(v,editId);if(m){toast(m);return}}
             const en=cfg.build(v);btn.disabled=true;
             try{
               if(editId){const {error}=await sb.from(cfg.key).update(en).eq('id',editId);if(error)throw error;
@@ -518,6 +520,24 @@
   const ordDate=(e,tb)=>(!tb.from||e.d>=tb.from)&&(!tb.to||e.d<=tb.to);
   const ordSearch=(e,tb)=>{const q=(tb.q||'').trim().toLowerCase();return !q||String(e.oid).toLowerCase().includes(q)||String(e.p).toLowerCase().includes(q)};
   const chipsFor=(key,vals,cur,allLabel)=>vals.map(v=>`<button class="chip ${cur===v?'on':''}" data-tb="${key}" data-v="${v}">${v==='All'?allLabel:v}</button>`).join('');
+  const normOid=s=>String(s||'').trim().toLowerCase();
+  const dupOrder=(oid,editId)=>{const k=normOid(oid);if(!k)return null;
+    const own=editId&&state.orders.find(x=>x.id===editId);if(own&&normOid(own.oid)===k)return null;
+    return state.orders.find(x=>x.id!==editId&&normOid(x.oid)===k)||null};
+  function dupBox(){const m={};state.orders.forEach(x=>{const k=normOid(x.oid);if(k)(m[k]=m[k]||[]).push(x)});
+    const d=Object.values(m).filter(a=>a.length>1);if(!d.length)return '';
+    return `<section class="alert" role="alert"><div class="at"><b>Duplicate Order IDs</b><span>${d.length} found</span></div>${d.slice(0,6).map(a=>`<div class="ar"><span>${esc(a[0].oid)} &middot; ${esc(a[0].p)}</span><b>&times;${a.length}</b></div>`).join('')}<p class="hint" style="margin:8px 0 0">Type the ID in the search box and delete the extra entry.</p></section>`}
+  function bulkBox(items){const ids=items.filter(x=>x.status==='Placed').map(x=>x.id);if(!ids.length)return '';
+    return `<div class="btns" style="margin:0 0 6px"><button class="btn sm blue" data-bulkship="${ids.join(',')}" data-n="${ids.length}">Mark ${ids.length} Placed order${ids.length>1?'s':''} as Shipped</button></div><p class="hint" style="margin:0 0 12px">Works on the orders shown now. Choose a date or platform above to limit it.</p>`}
+  document.addEventListener('click',async e=>{
+    const b=e.target.closest('[data-bulkship]');if(!b)return;
+    if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to confirm: ship '+b.dataset.n;
+      setTimeout(()=>{if(b.isConnected){b.classList.remove('armed');b.textContent='Mark '+b.dataset.n+' Placed order'+(b.dataset.n>1?'s':'')+' as Shipped'}},3500);return}
+    const ids=b.dataset.bulkship.split(',').map(Number);b.disabled=true;
+    const {error}=await sb.from('orders').update({status:'Shipped'}).in('id',ids);
+    if(error){toast('Could not update: '+error.message);b.disabled=false;return}
+    state.orders.forEach(x=>{if(ids.includes(x.id))x.status='Shipped'});toast(ids.length+' orders marked Shipped');draw();
+  });
   const orders=crud({key:'orders',add:'Add online order',btn:'Add order',done:'Order added',empty:'No orders match these filters.',
     tb:{plat:'All',status:'All',from:'',to:'',q:''},
     toolbar:tb=>`<div class="tbg"><input id="oq" type="text" data-tbd="q" value="${esc(tb.q)}" placeholder="Search order ID or product" aria-label="Search orders"></div>
@@ -534,7 +554,10 @@
       {id:'fee',label:'Approx. platform fee',type:'number',def:0},
       {id:'status',label:'Status',type:'select',opts:()=>STATUS,def:'Placed',full:true}],
     onField:(id,setf,v)=>{if(id==='p')setf('price',LIST[v.p]??'')},
-    calc:v=>`<span>Order value <b>${inr((+v.price||0)*(+v.q||0))}</b></span><span>After fee <b>${inr((+v.price||0)*(+v.q||0)-(+v.fee||0))}</b></span>`,
+    check:(v,eid)=>{const d=dupOrder(v.oid,eid);return d?'This Order ID is already saved ('+dshort(d.d)+'). Not added.':''},
+    calc:(v,eid)=>{const d=dupOrder(v.oid,eid),el=$('#f_oid');
+      if(el){el.style.borderColor=d?'var(--bad)':'';el.style.boxShadow=d?'0 0 0 3px var(--bad-soft)':''}
+      return (d?`<b class="minus" style="flex-basis:100%">&#9888; Duplicate! This Order ID is already saved (${dshort(d.d)}, ${esc(d.p)}, ${d.plat}). It cannot be added again.</b>`:'')+`<span>Order value <b>${inr((+v.price||0)*(+v.q||0))}</b></span><span>After fee <b>${inr((+v.price||0)*(+v.q||0)-(+v.fee||0))}</b></span>`},
     build:v=>({d:v.d,plat:v.plat,oid:v.oid.trim(),p:v.p,q:iq(v.q),price:+v.price,fee:+v.fee||0,status:v.status}),
     summary:(items,tb)=>{
       const base=state.orders.filter(e=>ordDate(e,tb)&&ordSearch(e,tb));
@@ -542,7 +565,7 @@
       const c=(arr,s)=>arr.filter(x=>x.status===s).length;
       const period=(tb.from||tb.to)?(tb.from?dlong(tb.from):'start')+' to '+(tb.to?dlong(tb.to):'today'):'all dates';
       const row=(label,arr)=>`<tr><td>${label}</td><td class="n">${arr.length}</td><td class="n">${c(arr,'Delivered')}</td><td class="n ret">${c(arr,'Returned')}</td><td class="n rto">${c(arr,'RTO')}</td><td class="n">${c(arr,'Cancelled')}</td></tr>`;
-      return `<div class="sum six">${tile('Orders',scope.length,'b')}${tile('In progress',c(scope,'Placed')+c(scope,'Shipped'))}${tile('Delivered',c(scope,'Delivered'),'g')}
+      return dupBox()+bulkBox(items)+`<div class="sum six">${tile('Orders',scope.length,'b')}${tile('In progress',c(scope,'Placed')+c(scope,'Shipped'))}${tile('Delivered',c(scope,'Delivered'),'g')}
         ${tile('Returned',c(scope,'Returned'),'o')}${tile('RTO',c(scope,'RTO'),'o')}${tile('Cancelled',c(scope,'Cancelled'))}</div>
       <section class="card" style="margin-bottom:12px"><h3>By platform &middot; ${period}</h3><div class="scroll"><table class="pbt"><thead><tr><th>Platform</th><th class="n">Orders</th><th class="n">Delivered</th><th class="n">Returned</th><th class="n">RTO</th><th class="n">Cancelled</th></tr></thead><tbody>
         ${PLATS.map(p=>row(p,base.filter(x=>x.plat===p))).join('')}</tbody><tfoot>${row('Total',base)}</tfoot></table></div></section>
@@ -666,6 +689,10 @@
   /* ---------- reports ---------- */
   const rep={tab:'daily',date:TODAY,from:TODAY.slice(0,8)+'01',to:TODAY,online:true,shopOnly:true};
   const inRange=(d,a,b)=>d>=a&&d<=b;
+  function ordRows(o){const m={};
+    o.forEach(x=>{const k=x.plat+'|'+x.p+'|'+x.status;(m[k]=m[k]||{plat:x.plat,p:x.p,status:x.status,q:0}).q+=x.q});
+    const g=Object.values(m).sort((a,b)=>PLATS.indexOf(a.plat)-PLATS.indexOf(b.plat)||a.p.localeCompare(b.p)||STATUS.indexOf(a.status)-STATUS.indexOf(b.status));
+    return g.map(x=>`<tr><td>${x.plat}</td><td>${esc(x.p)}</td><td class="n">${x.q}</td><td>${x.status}</td></tr>`).join('')||'<tr><td colspan="4">No online orders</td></tr>'}
   function dailyPaper(d){
     const s=state.sales.filter(x=>x.d===d),o=state.orders.filter(x=>x.d===d),e=state.expenses.filter(x=>x.d===d);
     const rev=sum(s,saleAmt),pr=sum(s,saleProfit),cash=sum(s.filter(x=>x.mode==='Cash'),saleAmt),onl=rev-cash;
@@ -677,7 +704,7 @@
     <h4>Profit by product (shop)</h4><div class="scroll"><table><thead><tr><th>Product</th><th class="n">Qty</th><th class="n">Sales</th><th class="n">Profit</th></tr></thead><tbody>
     ${Object.keys(byP).map(k=>`<tr><td>${esc(k)}</td><td class="n">${byP[k].q}</td><td class="n">${inr(byP[k].r)}</td><td class="n">${inr(byP[k].p)}</td></tr>`).join('')||'<tr><td colspan="4">No shop sales</td></tr>'}</tbody></table></div>
     <h4>Online marketplace orders</h4><div class="scroll"><table><thead><tr><th>Platform</th><th>Product</th><th class="n">Qty</th><th>Status</th></tr></thead><tbody>
-    ${o.map(x=>`<tr><td>${x.plat}</td><td>${esc(x.p)}</td><td class="n">${x.q}</td><td>${x.status}</td></tr>`).join('')||'<tr><td colspan="4">No online orders</td></tr>'}</tbody></table></div>
+    ${ordRows(o)}</tbody></table></div>
     <h4>Expenses</h4><div class="pt"><div><span>Cash paid</span><b>${inr(ec)}</b></div><div><span>Online paid</span><b>${inr(eo)}</b></div><div><span>Total</span><b>${inr(ec+eo)}</b></div><div><span>Shop profit after expenses</span><b>${inr(pr-ec-eo)}</b></div></div></div>`;
   }
   function monthlyPaper(){
@@ -858,7 +885,7 @@
     root.addEventListener('click',async e=>{
       const ed=e.target.closest('[data-pedit]');
       if(ed){const x=state.products.find(p=>p.id==ed.dataset.pedit);pEdit=x.id;$('#pt').textContent='Edit product';$('#psave').textContent='Save changes';$('#pcancel').hidden=false;
-        $('#pn').value=x.name;$('#pn').readOnly=true;$('#pp').value=x.price;$('#pl').value=x.low_limit;$('#pf').value='';$('#pt').scrollIntoView({behavior:'smooth',block:'center'});return}
+        $('#pn').value=x.name;$('#pn').readOnly=false;$('#pp').value=x.price;$('#pl').value=x.low_limit;$('#pf').value='';$('#pt').scrollIntoView({behavior:'smooth',block:'center'});return}
       const dl=e.target.closest('[data-pdel]');
       if(dl){const x=state.products.find(p=>p.id==dl.dataset.pdel);
         if([...state.sales,...state.orders,...state.purchases].some(r=>r.p===x.name)){toast('This product has entries, so it cannot be deleted.');return}
@@ -874,10 +901,15 @@
         if($('#pp').value===''||price<0){toast('Please enter the selling price');return}
         btn.disabled=true;
         try{
-          if(pEdit){const x=state.products.find(p=>p.id===pEdit),upd={price,low_limit:lim};
+          if(pEdit){const x=state.products.find(p=>p.id===pEdit),upd={price,low_limit:lim},renamed=name!==x.name;
+            if(renamed){
+              if(state.products.some(p=>p.id!==x.id&&p.name.toLowerCase()===name.toLowerCase())){toast('This product name already exists');return}
+              for(const t of ['purchases','sales','orders']){const {error}=await sb.from(t).update({p:name}).eq('p',x.name);if(error)throw error}
+              upd.name=name}
             if(file){upd.photo_url=await uploadPhoto(file)}
             const {error}=await sb.from('products').update(upd).eq('id',pEdit);if(error)throw error;
             if(file)await removePhoto(x.photo_url);
+            if(renamed)['purchases','sales','orders'].forEach(t=>state[t].forEach(r=>{if(r.p===x.name)r.p=name}));
             Object.assign(x,upd);toast('Product updated')}
           else{
             if(state.products.some(p=>p.name.toLowerCase()===name.toLowerCase())){toast('This product already exists');return}
