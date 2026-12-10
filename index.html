@@ -282,6 +282,12 @@
   .btn.armed{background:var(--btn-red)}
   .printonly{display:none}
   @media print{.printonly{display:block}body.pp #shell,body.pp .toast{display:none!important}}
+  .photobox{display:grid;place-items:center;width:120px;height:120px;border-radius:14px;border:1.5px dashed var(--field-line);background:var(--field);color:var(--muted);font-size:13px;font-weight:600;text-align:center;overflow:hidden;cursor:pointer}
+  .photobox img{width:100%;height:100%;object-fit:cover}
+  .pickphoto{position:relative;display:block;flex:none;cursor:pointer}
+  .pickphoto::after{content:"+";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;background:var(--btn-orange);color:#fff;font:700 13px/18px var(--f-head);text-align:center}
+  .pth{width:26px;height:26px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:8px;background:#E2EAFB}
+  .pth.ph{display:inline-grid;place-items:center;font:700 12px var(--f-head);color:#1F4FB8}
   </style>
   </head>
   <body>
@@ -594,7 +600,7 @@
       <div class="tbg"><button class="btn sm blue" data-ppdf>Download PDF</button><button class="btn sm ghost" data-pcsv>Download Excel</button></div>`,
     visible:(e,tb)=>(!tb.prod||e.p===tb.prod)&&purSearch(e,tb)&&ordDate(e,tb),
     onField:(id,setf,v)=>{if(id==='p'){const l=lastLot(v.p);if(l){setf('sup',l.sup);setf('rate',l.rate);setf('gst',l.gst||0)}}},
-    fields:[dateF(),{id:'p',label:'Product',type:'select',opts:names,def:()=>names()[0],keep:true,req:true},
+    fields:[dateF(),{id:'p',label:'Product',type:'select',opts:names,def:()=>{const n=names().includes(newProd)?newProd:names()[0];newProd='';return n},keep:true,req:true},
       {id:'sup',label:'Bought from',type:'text',req:true,full:true,ph:'Supplier name'},
       {id:'q',label:'Quantity',type:'step',def:1,full:true},
       {id:'rate',label:'Rate (each, before GST)',type:'number',req:true,def:''},
@@ -692,12 +698,12 @@
     return `<div class="paper"><div class="ph"><div><h2>${esc(shopName())}</h2><small>Purchase report &middot; ${per}${f.prod?' &middot; '+esc(f.prod):''}</small></div><small>Printed ${dlong(TODAY)}</small></div>
     <div class="pt"><div><span>Purchases</span><b>${items.length}</b></div><div><span>Units bought</span><b>${sum(items,x=>x.q)}</b></div><div><span>Total paid</span><b>${inr(sum(items,purTotal))}</b></div><div><span>GST paid</span><b>${inr(sum(items,gstAmt))}</b></div></div>
     <h4>All purchases</h4><div class="scroll"><table><thead><tr><th>Sr</th><th>Date</th><th>Product</th><th>Bought from</th><th class="n">Qty</th><th class="n">Rate</th><th>GST</th><th class="n">Transport</th><th class="n">Total paid</th><th class="n">Final cost each</th></tr></thead><tbody>
-    ${items.map((x,i)=>`<tr><td>${i+1}</td><td>${dlong(x.d)}</td><td>${esc(x.p)}</td><td>${esc(x.sup)}</td><td class="n">${x.q}</td><td class="n">${inr(x.rate)}</td><td>${+x.gst?'Yes '+x.gst+'% ('+inr(gstAmt(x))+')':'No'}</td><td class="n">${inr(x.tr)}</td><td class="n">${inr(purTotal(x))}</td><td class="n">${inr(purTotal(x)/x.q)}</td></tr>`).join('')}</tbody>
+    ${items.map((x,i)=>`<tr><td>${i+1}</td><td>${dlong(x.d)}</td><td>${pimg(x.p)}${esc(x.p)}</td><td>${esc(x.sup)}</td><td class="n">${x.q}</td><td class="n">${inr(x.rate)}</td><td>${+x.gst?'Yes '+x.gst+'% ('+inr(gstAmt(x))+')':'No'}</td><td class="n">${inr(x.tr)}</td><td class="n">${inr(purTotal(x))}</td><td class="n">${inr(purTotal(x)/x.q)}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td colspan="4">Total</td><td class="n">${sum(items,x=>x.q)}</td><td></td><td></td><td class="n">${inr(sum(items,x=>+x.tr||0))}</td><td class="n">${inr(sum(items,purTotal))}</td><td></td></tr></tfoot></table></div>
     <h4>Product-wise total</h4><div class="scroll"><table><thead><tr><th>Product</th><th class="n">Total qty</th><th class="n">GST paid</th><th class="n">Total paid</th><th class="n">Average cost each</th></tr></thead><tbody>
-    ${Object.keys(m).sort().map(k=>`<tr><td>${esc(k)}</td><td class="n">${m[k].q}</td><td class="n">${inr(m[k].g)}</td><td class="n">${inr(m[k].t)}</td><td class="n">${inr(m[k].t/m[k].q)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ${Object.keys(m).sort().map(k=>`<tr><td>${pimg(k)}${esc(k)}</td><td class="n">${m[k].q}</td><td class="n">${inr(m[k].g)}</td><td class="n">${inr(m[k].t)}</td><td class="n">${inr(m[k].t/m[k].q)}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
-  document.addEventListener('click',e=>{
+  document.addEventListener('click',async e=>{
     const pdf=e.target.closest('[data-ppdf]'),csv=e.target.closest('[data-pcsv]');if(!pdf&&!csv)return;
     const sv=id=>($(id)||{}).value||'',f={prod:sv('#pfprod'),q:sv('#pfq'),from:sv('#pffrom'),to:sv('#pfto')};
     const items=state.purchases.filter(x=>(!f.prod||x.p===f.prod)&&purSearch(x,f)&&ordDate(x,f)).sort((a,b)=>a.d.localeCompare(b.d)||a.id-b.id);
@@ -714,7 +720,7 @@
     const st=document.createElement('style');st.textContent='@page{size:A4 landscape;margin:10mm}';document.head.appendChild(st);
     document.body.classList.add('pp');const old=document.title;document.title=slug+'-Purchases-'+tag;
     window.addEventListener('afterprint',()=>{document.body.classList.remove('pp');st.remove();document.title=old;box.innerHTML=''},{once:true});
-    toast('In the print window, choose "Save as PDF"');setTimeout(()=>window.print(),300);
+    toast('In the print window, choose "Save as PDF"');await Promise.race([Promise.all([...box.querySelectorAll('img')].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r}))),new Promise(r=>setTimeout(r,4000))]);window.print();
   });
   function stockView(){
     return `<div class="view"><div class="head"><h1>Stock</h1><p>Red alert shows when a product reaches its alert level. Tap Restock, enter the quantity, done. Supplier and price come from the last purchase.</p></div><div class="fld" style="margin-bottom:14px"><input id="stsearch" type="text" placeholder="Search product" aria-label="Search stock" value="${esc(stSearch)}"></div>${alertHTML(true)}<div class="stockgrid">${names().map(n=>{
@@ -733,10 +739,12 @@
   /* ---------- reports ---------- */
   const rep={tab:'daily',date:TODAY,from:TODAY.slice(0,8)+'01',to:TODAY,online:true,shopOnly:true};
   const inRange=(d,a,b)=>d>=a&&d<=b;
+  const pimg=n=>PHOTO[n]?`<img class="pth" src="${esc(PHOTO[n])}" alt="" data-l="${esc((n||'?').charAt(0).toUpperCase())}" onerror="phFix(this)">`:`<span class="pth ph">${esc((n||'?').charAt(0).toUpperCase())}</span>`;
+  function phFix(i){const p=document.createElement('span');p.className='pth ph';p.textContent=i.dataset.l;i.replaceWith(p)}
   function ordRows(o){const m={};
     o.forEach(x=>{const k=x.plat+'|'+x.p+'|'+x.status;(m[k]=m[k]||{plat:x.plat,p:x.p,status:x.status,q:0}).q+=x.q});
     const g=Object.values(m).sort((a,b)=>PLATS.indexOf(a.plat)-PLATS.indexOf(b.plat)||a.p.localeCompare(b.p)||STATUS.indexOf(a.status)-STATUS.indexOf(b.status));
-    return g.map(x=>`<tr><td>${x.plat}</td><td>${esc(x.p)}</td><td class="n">${x.q}</td><td>${x.status}</td></tr>`).join('')||'<tr><td colspan="4">No online orders</td></tr>'}
+    return g.map(x=>`<tr><td>${x.plat}</td><td>${pimg(x.p)}${esc(x.p)}</td><td class="n">${x.q}</td><td>${x.status}</td></tr>`).join('')||'<tr><td colspan="4">No online orders</td></tr>'}
   function dailyPaper(d){
     const s=state.sales.filter(x=>x.d===d),o=state.orders.filter(x=>x.d===d),e=state.expenses.filter(x=>x.d===d);
     const rev=sum(s,saleAmt),pr=sum(s,saleProfit),cash=sum(s.filter(x=>x.mode==='Cash'),saleAmt),onl=rev-cash;
@@ -746,7 +754,7 @@
     <div class="pt"><div><span>Revenue</span><b>${inr(rev)}</b></div><div><span>Profit</span><b>${inr(pr)}</b></div><div><span>Margin</span><b>${rev?(pr/rev*100).toFixed(1):0}%</b></div><div><span>Items sold</span><b>${sum(s,x=>x.q)}</b></div></div>
     <h4>Shop collection</h4><div class="pt"><div><span>Cash</span><b>${inr(cash)}</b></div><div><span>Online</span><b>${inr(onl)}</b></div></div>
     <h4>Profit by product (shop)</h4><div class="scroll"><table><thead><tr><th>Product</th><th class="n">Qty</th><th class="n">Sales</th><th class="n">Profit</th></tr></thead><tbody>
-    ${Object.keys(byP).map(k=>`<tr><td>${esc(k)}</td><td class="n">${byP[k].q}</td><td class="n">${inr(byP[k].r)}</td><td class="n">${inr(byP[k].p)}</td></tr>`).join('')||'<tr><td colspan="4">No shop sales</td></tr>'}</tbody>${s.length?`<tfoot><tr><td>Total</td><td class="n">${sum(s,x=>x.q)}</td><td class="n">${inr(rev)}</td><td class="n">${inr(pr)}</td></tr></tfoot>`:''}</table></div>
+    ${Object.keys(byP).map(k=>`<tr><td>${pimg(k)}${esc(k)}</td><td class="n">${byP[k].q}</td><td class="n">${inr(byP[k].r)}</td><td class="n">${inr(byP[k].p)}</td></tr>`).join('')||'<tr><td colspan="4">No shop sales</td></tr>'}</tbody>${s.length?`<tfoot><tr><td>Total</td><td class="n">${sum(s,x=>x.q)}</td><td class="n">${inr(rev)}</td><td class="n">${inr(pr)}</td></tr></tfoot>`:''}</table></div>
     <h4>Online marketplace orders</h4><div class="scroll"><table><thead><tr><th>Platform</th><th>Product</th><th class="n">Qty</th><th>Status</th></tr></thead><tbody>
     ${ordRows(o)}</tbody></table></div>
     <h4>Expenses</h4><div class="scroll"><table><thead><tr><th>Type</th><th>Note</th><th>Paid by</th><th class="n">Amount</th></tr></thead><tbody>
@@ -768,7 +776,7 @@
     if(rep.online){const o=state.orders.filter(x=>inRange(x.d,from,to)&&x.status!=='Cancelled');const m={};
       o.forEach(x=>{(m[x.p]=m[x.p]||{Amazon:0,Meesho:0,Flipkart:0})[x.plat]+=x.q});
       on=`<h4>Online orders by product</h4><div class="scroll"><table><thead><tr><th>Product</th>${PLATS.map(p=>`<th class="n">${p}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
-      ${Object.keys(m).map(k=>`<tr><td>${esc(k)}</td>${PLATS.map(p=>`<td class="n">${m[k][p]}</td>`).join('')}<td class="n">${PLATS.reduce((a,p)=>a+m[k][p],0)}</td></tr>`).join('')||'<tr><td colspan="5">No online orders in this range</td></tr>'}</tbody></table></div>`}
+      ${Object.keys(m).map(k=>`<tr><td>${pimg(k)}${esc(k)}</td>${PLATS.map(p=>`<td class="n">${m[k][p]}</td>`).join('')}<td class="n">${PLATS.reduce((a,p)=>a+m[k][p],0)}</td></tr>`).join('')||'<tr><td colspan="5">No online orders in this range</td></tr>'}</tbody></table></div>`}
     return `<div class="paper"><div class="ph"><div><h2>${esc(shopName())}</h2><small>Report &middot; ${dlong(from)} to ${dlong(to)}</small></div><small>${rep.shopOnly?'Shop only':'Shop + online'}</small></div>
     <div class="pt"><div><span>Shop sales</span><b>${inr(rev)}</b></div><div><span>Shop profit</span><b>${inr(pr)}</b></div><div><span>Margin</span><b>${rev?(pr/rev*100).toFixed(1):0}%</b></div><div><span>${rep.shopOnly?'Profit after expenses':'Expenses'}</span><b>${inr(rep.shopOnly?pr-ex:ex)}</b></div></div>
     <h4>Day by day</h4><div class="scroll"><table><thead><tr><th>Date</th><th class="n">Cash sales</th><th class="n">Online sales</th><th class="n">Cash exp.</th><th class="n">Online exp.</th></tr></thead><tbody>
@@ -910,10 +918,10 @@
     return sb.storage.from('product-photos').getPublicUrl(path).data.publicUrl;
   }
   async function removePhoto(url){try{if(url&&url.includes('/product-photos/'))await sb.storage.from('product-photos').remove([decodeURIComponent(url.split('/product-photos/')[1].split('?')[0])])}catch(e){}}
-  let pEdit=null,pSearch='',stSearch='';
+  let pEdit=null,pSearch='',stSearch='',perr='',newProd='';
   function productList(){
     const l=state.products.filter(x=>!pSearch.trim()||x.name.toLowerCase().includes(pSearch.trim().toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
-    $('#plist').innerHTML=l.length?l.map(x=>`<article class="item"><div class="main flex">${thumb(x.name)}<div><b>${esc(x.name)}</b><span>Sells at ${inr(x.price)} &middot; alert at ${x.low_limit} &middot; stock ${stockOf(x.name)}</span></div></div><div></div>
+    $('#plist').innerHTML=l.length?l.map(x=>`<article class="item"><div class="main flex"><label class="pickphoto" title="Tap to change photo">${thumb(x.name)}<input type="file" accept="image/*" hidden data-pphoto="${x.id}"></label><div><b>${esc(x.name)}</b><span>Sells at ${inr(x.price)} &middot; alert at ${x.low_limit} &middot; stock ${stockOf(x.name)}</span></div></div><div></div>
       <div class="acts"><button data-pedit="${x.id}">Edit</button><button class="del" data-pdel="${x.id}">Delete</button></div></article>`).join('')
       :`<div class="empty">${pSearch.trim()?'No product matches your search.':'No products yet. Add your first one.'}</div>`;
   }
@@ -923,19 +931,28 @@
     <div class="fld full"><label for="pn">Product name</label><input id="pn" type="text" placeholder="e.g. Nice Bottle"></div>
     <div class="fld"><label for="pp">Selling price</label><input id="pp" type="number" inputmode="decimal" min="0" step="any"></div>
     <div class="fld"><label for="pl">Alert when stock is at</label><input id="pl" type="number" inputmode="numeric" min="0" value="10"></div>
-    <div class="fld full"><label for="pf">Photo (optional)</label><input id="pf" type="file" accept="image/*"></div></div>
+    <div class="fld full"><span class="lbl">Photo (optional)</span><label class="photobox" for="pf"><img id="ppreview" alt="" hidden><span id="pphint">+ Tap to add photo</span></label><input id="pf" type="file" accept="image/*" hidden></div></div>
     <div class="btns"><button class="btn ghost" id="pcancel" hidden>Cancel</button><button class="btn" id="psave">Add product</button></div></section>
     <section><div class="fld" style="margin-bottom:12px"><input id="psearch" type="text" placeholder="Search product" aria-label="Search products" value="${esc(pSearch)}"></div><div class="list" id="plist"></div></section></div></div>`;
   }
   function productsMount(){
     const root=$('#view');productList();
     root.addEventListener('input',e=>{if(e.target.id==='psearch'){pSearch=e.target.value;productList()}});
+    const prev=url=>{const im=$('#ppreview');im.hidden=!url;if(url)im.src=url;$('#pphint').hidden=!!url};
+    root.addEventListener('change',async e=>{
+      const t=e.target;
+      if(t.id==='pf'){const f=t.files[0];if(f)prev(URL.createObjectURL(f));return}
+      if(t.dataset.pphoto){const f=t.files[0];if(!f)return;const x=state.products.find(p=>p.id==t.dataset.pphoto);toast('Uploading photo...');
+        try{const url=await uploadPhoto(f);const {error}=await sb.from('products').update({photo_url:url}).eq('id',x.id);if(error)throw error;
+          await removePhoto(x.photo_url);x.photo_url=url;rebuild();productList();toast('Photo saved')}
+        catch(err){toast('Photo could not be saved: '+err.message)}}
+    });
     const stop=()=>{pEdit=null;$('#pt').textContent='Add product';$('#psave').textContent='Add product';$('#pcancel').hidden=true;
-      $('#pn').value='';$('#pn').readOnly=false;$('#pp').value='';$('#pl').value=10;$('#pf').value=''};
+      $('#pn').value='';$('#pn').readOnly=false;$('#pp').value='';$('#pl').value=10;$('#pf').value='';prev('')};
     root.addEventListener('click',async e=>{
       const ed=e.target.closest('[data-pedit]');
       if(ed){const x=state.products.find(p=>p.id==ed.dataset.pedit);pEdit=x.id;$('#pt').textContent='Edit product';$('#psave').textContent='Save changes';$('#pcancel').hidden=false;
-        $('#pn').value=x.name;$('#pn').readOnly=false;$('#pp').value=x.price;$('#pl').value=x.low_limit;$('#pf').value='';$('#pt').scrollIntoView({behavior:'smooth',block:'center'});return}
+        $('#pn').value=x.name;$('#pn').readOnly=false;$('#pp').value=x.price;$('#pl').value=x.low_limit;$('#pf').value='';prev(x.photo_url||'');$('#pt').scrollIntoView({behavior:'smooth',block:'center'});return}
       const dl=e.target.closest('[data-pdel]');
       if(dl){const x=state.products.find(p=>p.id==dl.dataset.pdel);
         if([...state.sales,...state.orders,...state.purchases].some(r=>r.p===x.name)){toast('This product has entries, so it cannot be deleted.');return}
@@ -947,7 +964,7 @@
       if(e.target.id==='pcancel'){stop();return}
       if(e.target.id==='psave'){
         const btn=e.target,name=$('#pn').value.trim(),price=+$('#pp').value,lim=Math.max(0,Math.round(+$('#pl').value)||0),file=$('#pf').files[0];
-        if(!name){toast('Please enter the product name');return}
+        perr='';if(!name){toast('Please enter the product name');return}
         if($('#pp').value===''||price<0){toast('Please enter the selling price');return}
         btn.disabled=true;
         try{
@@ -956,16 +973,16 @@
               if(state.products.some(p=>p.id!==x.id&&p.name.toLowerCase()===name.toLowerCase())){toast('This product name already exists');return}
               for(const t of ['purchases','sales','orders']){const {error}=await sb.from(t).update({p:name}).eq('p',x.name);if(error)throw error}
               upd.name=name}
-            if(file){upd.photo_url=await uploadPhoto(file)}
+            if(file){try{upd.photo_url=await uploadPhoto(file)}catch(er){perr=er.message}}
             const {error}=await sb.from('products').update(upd).eq('id',pEdit);if(error)throw error;
-            if(file)await removePhoto(x.photo_url);
+            if(upd.photo_url)await removePhoto(x.photo_url);
             if(renamed)['purchases','sales','orders'].forEach(t=>state[t].forEach(r=>{if(r.p===x.name)r.p=name}));
-            Object.assign(x,upd);toast('Product updated')}
+            Object.assign(x,upd);toast(perr?'Saved, but the photo failed: '+perr:'Product updated')}
           else{
             if(state.products.some(p=>p.name.toLowerCase()===name.toLowerCase())){toast('This product already exists');return}
-            const row={name,price,low_limit:lim};if(file)row.photo_url=await uploadPhoto(file);
+            const row={name,price,low_limit:lim};if(file){try{row.photo_url=await uploadPhoto(file)}catch(er){perr=er.message}}
             const {data,error}=await sb.from('products').insert(row).select().single();if(error)throw error;
-            state.products.push(data);toast('Product added')}
+            state.products.push(data);newProd=data.name;toast(perr?'Product added, but the photo failed: '+perr:'Product added. It is ready in Purchases.')}
           rebuild();stop();productList();badges();
         }catch(err){toast('Could not save: '+err.message)}
         finally{btn.disabled=false}
