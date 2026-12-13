@@ -288,6 +288,8 @@
   .pickphoto::after{content:"+";position:absolute;right:-4px;bottom:-4px;width:18px;height:18px;border-radius:50%;background:var(--btn-orange);color:#fff;font:700 13px/18px var(--f-head);text-align:center}
   .pth{width:26px;height:26px;border-radius:6px;object-fit:cover;vertical-align:middle;margin-right:8px;background:#E2EAFB}
   .pth.ph{display:inline-grid;place-items:center;font:700 12px var(--f-head);color:#1F4FB8}
+  label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+  .btn.cam{align-self:flex-start;margin-top:8px}
   </style>
   </head>
   <body>
@@ -935,7 +937,7 @@
     <div class="fld full"><label for="pn">Product name</label><input id="pn" type="text" placeholder="e.g. Nice Bottle"></div>
     <div class="fld"><label for="pp">Selling price</label><input id="pp" type="number" inputmode="decimal" min="0" step="any"></div>
     <div class="fld"><label for="pl">Alert when stock is at</label><input id="pl" type="number" inputmode="numeric" min="0" value="10"></div>
-    <div class="fld full"><span class="lbl">Photo (optional)</span><label class="photobox" for="pf"><img id="ppreview" alt="" hidden><span id="pphint">+ Tap to add photo</span></label><input id="pf" type="file" accept="image/*" hidden></div></div>
+    <div class="fld full"><span class="lbl">Photo (optional)</span><label class="photobox" for="pf"><img id="ppreview" alt="" hidden><span id="pphint">+ Tap to add photo</span></label><input id="pf" type="file" accept="image/*" hidden><label class="btn ghost sm cam" for="pfc">Take photo with camera</label><input id="pfc" type="file" accept="image/*" capture="environment" hidden></div></div>
     <div class="btns"><button class="btn ghost" id="pcancel" hidden>Cancel</button><button class="btn" id="psave">Add product</button></div></section>
     <section><div class="fld" style="margin-bottom:12px"><input id="psearch" type="text" placeholder="Search product" aria-label="Search products" value="${esc(pSearch)}"></div><div class="list" id="plist"></div></section></div></div>`;
   }
@@ -945,18 +947,18 @@
     const prev=url=>{const im=$('#ppreview');im.hidden=!url;if(url)im.src=url;$('#pphint').hidden=!!url};
     root.addEventListener('change',async e=>{
       const t=e.target;
-      if(t.id==='pf'){const f=t.files[0];if(f)prev(URL.createObjectURL(f));return}
+      if(t.id==='pf'||t.id==='pfc'){const f=t.files[0];if(f){const o=$(t.id==='pf'?'#pfc':'#pf');if(o)o.value='';prev(URL.createObjectURL(f))}return}
       if(t.dataset.pphoto){const f=t.files[0];if(!f)return;const x=state.products.find(p=>p.id==t.dataset.pphoto);toast('Uploading photo...');
         try{const url=await uploadPhoto(f);const {error}=await sb.from('products').update({photo_url:url}).eq('id',x.id);if(error)throw error;
           await removePhoto(x.photo_url);x.photo_url=url;rebuild();productList();toast('Photo saved')}
         catch(err){toast('Photo could not be saved: '+err.message)}}
     });
     const stop=()=>{pEdit=null;$('#pt').textContent='Add product';$('#psave').textContent='Add product';$('#pcancel').hidden=true;
-      $('#pn').value='';$('#pn').readOnly=false;$('#pp').value='';$('#pl').value=10;$('#pf').value='';prev('')};
+      $('#pn').value='';$('#pn').readOnly=false;$('#pp').value='';$('#pl').value=10;$('#pf').value='';$('#pfc').value='';prev('')};
     root.addEventListener('click',async e=>{
       const ed=e.target.closest('[data-pedit]');
       if(ed){const x=state.products.find(p=>p.id==ed.dataset.pedit);pEdit=x.id;$('#pt').textContent='Edit product';$('#psave').textContent='Save changes';$('#pcancel').hidden=false;
-        $('#pn').value=x.name;$('#pn').readOnly=false;$('#pp').value=x.price;$('#pl').value=x.low_limit;$('#pf').value='';prev(x.photo_url||'');$('#pt').scrollIntoView({behavior:'smooth',block:'center'});return}
+        $('#pn').value=x.name;$('#pn').readOnly=false;$('#pp').value=x.price;$('#pl').value=x.low_limit;$('#pf').value='';$('#pfc').value='';prev(x.photo_url||'');$('#pt').scrollIntoView({behavior:'smooth',block:'center'});return}
       const dl=e.target.closest('[data-pdel]');
       if(dl){const x=state.products.find(p=>p.id==dl.dataset.pdel);
         if([...state.sales,...state.orders,...state.purchases].some(r=>r.p===x.name)){toast('This product has entries, so it cannot be deleted.');return}
@@ -967,7 +969,7 @@
         return}
       if(e.target.id==='pcancel'){stop();return}
       if(e.target.id==='psave'){
-        const btn=e.target,name=$('#pn').value.trim(),price=+$('#pp').value,lim=Math.max(0,Math.round(+$('#pl').value)||0),file=$('#pf').files[0];
+        const btn=e.target,name=$('#pn').value.trim(),price=+$('#pp').value,lim=Math.max(0,Math.round(+$('#pl').value)||0),file=$('#pf').files[0]||$('#pfc').files[0];
         perr='';if(!name){toast('Please enter the product name');return}
         if($('#pp').value===''||price<0){toast('Please enter the selling price');return}
         btn.disabled=true;
