@@ -373,6 +373,18 @@
   const purTotal=x=>x.q*x.rate*(1+(+x.gst||0)/100)+(+x.tr||0);
   const gstAmt=x=>x.q*x.rate*(+x.gst||0)/100;
   function avgCost(p){let q=0,t=0;state.purchases.filter(x=>x.p===p).forEach(x=>{q+=x.q;t+=purTotal(x)});return q?t/q:0}
+  const lotUnit=x=>purTotal(x)/x.q;
+  function remLots(p){
+    const lots=state.purchases.filter(x=>x.p===p).sort((a,b)=>a.d.localeCompare(b.d)||a.id-b.id);
+    let used=state.sales.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)+state.orders.filter(x=>x.p===p&&!OUT.includes(x.status)).reduce((a,x)=>a+x.q,0);
+    return lots.map(l=>{const take=Math.min(l.q,Math.max(used,0));used-=take;return {l,left:l.q-take}})}
+  function fifoCost(p,qty){
+    const all=remLots(p);if(!all.length)return 0;
+    let need=Math.max(1,qty),cost=0;
+    for(const {l,left} of all){if(left<=0)continue;const t=Math.min(left,need);cost+=t*lotUnit(l);need-=t;if(need<=0)break}
+    if(need>0)cost+=need*lotUnit(all[all.length-1].l);
+    return cost/Math.max(1,qty)}
+  const stockValue=p=>sum(remLots(p),x=>x.left*lotUnit(x.l));
   const stockOf=p=>state.purchases.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)
     -state.sales.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)
     -state.orders.filter(x=>x.p===p&&!OUT.includes(x.status)).reduce((a,x)=>a+x.q,0);
@@ -520,9 +532,9 @@
       {id:'q',label:'Quantity',type:'step',def:1,full:true},
       {id:'price',label:'Selling price (each)',type:'number',req:true,def:()=>LIST[names()[0]]},
       {id:'disc',label:'Discount (total ₹)',type:'number',def:0},
-      {id:'cost',label:'Purchase price (auto)',type:'number',ro:true,full:true,def:0}],
-    onField:(id,setf,v)=>{if(id==='p'){setf('cost',Math.round(avgCost(v.p)*100)/100);setf('price',LIST[v.p]??'')}},
-    calc:v=>{const a=(+v.price||0)*(+v.q||0)-(+v.disc||0),pr=a-(+v.cost||0)*(+v.q||0);
+      {id:'cost',label:'Purchase price (auto, oldest stock first)',type:'number',ro:true,full:true,def:0}],
+    onField:(id,setf,v)=>{if(id==='p'){setf('cost',Math.round(fifoCost(v.p,+v.q||1)*100)/100);setf('price',LIST[v.p]??'')}},
+    calc:(v,eid)=>{if(!eid){const c=Math.round(fifoCost(v.p,+v.q||1)*100)/100,el=$('#f_cost');if(el&&+el.value!==c)el.value=c;v.cost=c}const a=(+v.price||0)*(+v.q||0)-(+v.disc||0),pr=a-(+v.cost||0)*(+v.q||0);
       return `<span>Bill <b>${inr(a)}</b></span><span>Profit <b class="${pr<0?'minus':'plus'}">${inr(pr)}</b></span>`},
     build:v=>({d:v.d,p:v.p,q:iq(v.q),price:+v.price,disc:+v.disc||0,cost:+v.cost||0,mode:v.mode}),
     summary:items=>`<div class="sum">${tile('Total sales',inr(sum(items,saleAmt)),'b')}${tile('Cash',inr(sum(items.filter(x=>x.mode==='Cash'),saleAmt)))}
@@ -726,16 +738,16 @@
   });
   function stockView(){
     return `<div class="view"><div class="head"><h1>Stock</h1><p>Red alert shows when a product reaches its alert level. Tap Restock, enter the quantity, done. Supplier and price come from the last purchase.</p></div><div class="fld" style="margin-bottom:14px"><input id="stsearch" type="text" placeholder="Search product" aria-label="Search stock" value="${esc(stSearch)}"></div>${alertHTML(true)}<div class="stockgrid">${names().map(n=>{
-      const s=stockOf(n),lots=state.purchases.filter(x=>x.p===n).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id),ac=avgCost(n),l=lots[0],tp=l?l.tr/l.q:0,low=s<=LIM[n];
+      const s=stockOf(n),lots=state.purchases.filter(x=>x.p===n).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id),ac=avgCost(n),l=lots[0],tp=l?l.tr/l.q:0,low=s<=LIM[n],rl=Object.fromEntries(remLots(n).map(r=>[r.l.id,r.left]));
       return `<article class="stock ${low?'low':''}" data-p="${esc(n)}" ${stSearch.trim()&&!n.toLowerCase().includes(stSearch.trim().toLowerCase())?'hidden':''}><div class="t"><div class="nm">${thumb(n)}<b>${esc(n)}</b></div>${s<=0?'<span class="tag RTO">Out of stock</span>':low?'<span class="tag RTO">Low stock</span>':'<span class="tag Delivered">In stock</span>'}</div>
         <div class="q" style="margin-top:10px">${s}<small>units</small></div>
-        <div class="meta"><span>Avg cost <b>${inr(ac)}</b></span><span>Stock value <b>${inr(Math.max(0,s)*ac)}</b></span><span>Selling <b>${inr(LIST[n])}</b></span></div>
+        <div class="meta"><span>Avg cost <b>${inr(ac)}</b></span><span>Stock value <b>${inr(stockValue(n))}</b></span><span>Selling <b>${inr(LIST[n])}</b></span></div>
         ${l?`<div class="btns" style="margin:0 0 10px"><button class="btn sm ${low?'':'blue'}" data-rs>+ Restock</button></div>
         <div class="rs" hidden><div class="calc"><span>Same as last time: <b>${esc(l.sup)}</b></span><span><b>${inr(l.rate)}</b> each${+l.gst?' + '+l.gst+'% GST':''}${l.tr?' + '+inr(l.tr/l.q)+' transport each':''}</span></div>
           <div class="fld" style="margin-top:10px"><span class="lbl">Quantity received</span><div class="step"><button type="button" data-rstep="-1" aria-label="Decrease">&minus;</button><input type="number" inputmode="numeric" min="1" value="10" data-rsq aria-label="Quantity received"><button type="button" data-rstep="1" aria-label="Increase">+</button></div></div>
           <div class="calc" data-rsc></div><div class="btns"><button class="btn" data-rsadd>Add to stock</button></div></div>`
           :`<p class="hint" style="margin:0 0 10px">No purchase yet. Add the first one in Purchases.</p>`}
-        <details><summary>${lots.length} purchase lot${lots.length===1?'':'s'}</summary>${lots.map(x=>`<div class="lot">${dshort(x.d)} &middot; ${x.q} @ ${inr(x.rate)}${x.tr?' + '+inr(x.tr)+' transport':''} &middot; ${esc(x.sup)}</div>`).join('')}</details></article>`}).join('')}</div></div>`;
+        <details><summary>${lots.length} purchase lot${lots.length===1?'':'s'}</summary>${lots.map(x=>`<div class="lot">${dshort(x.d)} &middot; ${x.q} @ ${inr(x.rate)}${x.tr?' + '+inr(x.tr)+' transport':''} &middot; ${esc(x.sup)} &middot; <b>${rl[x.id]} left</b></div>`).join('')}</details></article>`}).join('')}</div></div>`;
   }
 
   /* ---------- reports ---------- */
