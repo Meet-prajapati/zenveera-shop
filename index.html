@@ -290,6 +290,16 @@ nav.side .badge{position:static;margin-left:auto}
 .pth.ph{display:inline-grid;place-items:center;font:700 12px var(--f-head);color:#1F4FB8}
 label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .btn.cam{align-self:flex-start;margin-top:8px}
+
+.chart{position:relative}
+svg.bars .ln{fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;animation:draw .8s ease both}
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+svg.bars .hit{fill:transparent;cursor:pointer}
+svg.bars .guide{stroke:var(--muted);stroke-dasharray:3 3}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--fg);color:var(--bg);border-radius:10px;padding:8px 10px;font-size:12px;white-space:nowrap;z-index:5}
+.tip b,.tip span{display:block}.tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+.amin{margin-left:auto;border:1px solid var(--bad);background:var(--surface);color:var(--bad);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700}
+.alert.min{padding:10px 14px}.alert.min .at{margin:0;align-items:center}
 </style>
 </head>
 <body>
@@ -341,7 +351,7 @@ const SUPABASE_KEY='sb_publishable_VLT09GdC03Od7anoVtPtaA_LsXP2osb';
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const inr=n=>(n<0?'-':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+const inr=n=>{const r=Math.round((+n||0)*100)/100;return (r<0?'-':'')+'₹'+Math.abs(r).toLocaleString('en-IN',{minimumFractionDigits:Number.isInteger(r)?0:2,maximumFractionDigits:2})};
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dshort=d=>{const p=d.split('-');return (+p[2])+' '+MON[+p[1]-1]};
 const dlong=d=>dshort(d)+' '+d.slice(0,4);
@@ -351,7 +361,7 @@ let TODAY=dstrOf(new Date());
 const PLATS=['Amazon','Meesho','Flipkart'];
 const STATUS=['Placed','Shipped','Delivered','Returned','RTO','Cancelled'];
 const OUT=['Cancelled','Returned','RTO'];
-const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+const sum=(a,f)=>qf(a.reduce((t,x)=>t+f(x),0));
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3200)}
 
 /* ---------- data ---------- */
@@ -377,15 +387,16 @@ const lotUnit=x=>purTotal(x)/x.q;
 function remLots(p){
   const lots=state.purchases.filter(x=>x.p===p).sort((a,b)=>a.d.localeCompare(b.d)||a.id-b.id);
   let used=state.sales.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)+state.orders.filter(x=>x.p===p&&!OUT.includes(x.status)).reduce((a,x)=>a+x.q,0);
-  return lots.map(l=>{const take=Math.min(l.q,Math.max(used,0));used-=take;return {l,left:l.q-take}})}
+  return lots.map(l=>{const take=Math.min(l.q,Math.max(used,0));used-=take;return {l,left:qf(l.q-take)}})}
 function fifoCost(p,qty){
   const all=remLots(p);if(!all.length)return 0;
-  let need=Math.max(1,qty),cost=0;
+  const n=qty>0?qty:1;let need=n,cost=0;
   for(const {l,left} of all){if(left<=0)continue;const t=Math.min(left,need);cost+=t*lotUnit(l);need-=t;if(need<=0)break}
   if(need>0)cost+=need*lotUnit(all[all.length-1].l);
-  return cost/Math.max(1,qty)}
+  return cost/n}
 const stockValue=p=>sum(remLots(p),x=>x.left*lotUnit(x.l));
-const stockOf=p=>state.purchases.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)
+const stockOf=p=>qf(stockRaw(p));
+const stockRaw=p=>state.purchases.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)
   -state.sales.filter(x=>x.p===p).reduce((a,x)=>a+x.q,0)
   -state.orders.filter(x=>x.p===p&&!OUT.includes(x.status)).reduce((a,x)=>a+x.q,0);
 const lastLot=p=>state.purchases.filter(x=>x.p===p).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id)[0];
@@ -435,7 +446,7 @@ function fieldHTML(f){
   const id='f_'+f.id; let c='';
   if(f.type==='select')c=`<select id="${id}">${f.opts().map(o=>`<option>${esc(o)}</option>`).join('')}</select>`;
   else if(f.type==='seg')c=`<div class="seg" id="${id}">${f.opts.map((o,i)=>`<button type="button" data-v="${o}" class="${i?'':'on'}">${o}</button>`).join('')}</div>`;
-  else if(f.type==='step')c=`<div class="step"><button type="button" data-step="-1" aria-label="Decrease">&minus;</button><input id="${id}" type="number" inputmode="numeric" min="1" value="1"><button type="button" data-step="1" aria-label="Increase">+</button></div>`;
+  else if(f.type==='step')c=`<div class="step"><button type="button" data-step="-1" aria-label="Decrease">&minus;</button><input id="${id}" type="number" inputmode="decimal" min="0" step="any" value="1"><button type="button" data-step="1" aria-label="Increase">+</button></div>`;
   else c=`<input id="${id}" type="${f.type||'text'}" ${f.type==='number'?'inputmode="decimal" min="0" step="any"':''} ${f.ro?'readonly':''} placeholder="${esc(f.ph||'')}">`;
   const lab=f.type==='seg'?`<span class="lbl">${f.label}</span>`:`<label for="${id}">${f.label}</label>`;
   return `<div class="fld ${f.full?'full':''}">${lab}${c}</div>`;
@@ -470,7 +481,7 @@ function crud(cfg){
         const s=e.target.closest('.seg button');
         if(s&&s.closest('.form')){s.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===s));calc();return}
         const st=e.target.closest('[data-step]');
-        if(st){const i=st.parentNode.querySelector('input');i.value=Math.max(1,(+i.value||1)+(+st.dataset.step));calc();return}
+        if(st){const i=st.parentNode.querySelector('input');i.value=bump(i.value,st.dataset.step);calc();return}
         const chip=e.target.closest('[data-tb]');
         if(chip){tb[chip.dataset.tb]=chip.dataset.v;chip.parentNode.querySelectorAll('[data-tb]').forEach(b=>b.classList.toggle('on',b===chip));refresh();return}
         const cl=e.target.closest('[data-tbclear]');
@@ -523,7 +534,7 @@ function crud(cfg){
 }
 const dateF=(label)=>({id:'d',label:label||'Date',type:'date',def:()=>TODAY,keep:true,req:true});
 const tile=(l,v,c)=>`<div class="tile ${c||''}"><span>${l}</span><strong>${v}</strong></div>`;
-const iq=v=>Math.max(1,Math.round(+v)||1);
+const iq=v=>qf(v)>0?qf(v):1;
 
 const shopSale=crud({key:'sales',add:'Add shop sale',btn:'Add sale',done:'Sale added',empty:'No shop sales on this date yet.',
   tb:{date:TODAY},
@@ -697,7 +708,7 @@ document.addEventListener('click',async e=>{
   const a=e.target.closest('.stock[data-p]');if(!a)return;
   if(e.target.closest('[data-rs]')){const r=a.querySelector('.rs');r.hidden=!r.hidden;if(!r.hidden)rsCalc(a);return}
   const st=e.target.closest('[data-rstep]');
-  if(st){const i=a.querySelector('[data-rsq]');i.value=Math.max(1,(+i.value||1)+(+st.dataset.rstep));rsCalc(a);return}
+  if(st){const i=a.querySelector('[data-rsq]');i.value=bump(i.value,st.dataset.rstep);rsCalc(a);return}
   const add=e.target.closest('[data-rsadd]');
   if(add){const p=a.dataset.p,l=lastLot(p),q=iq(a.querySelector('[data-rsq]').value);add.disabled=true;
     const row={d:TODAY,p,sup:l.sup,q,rate:l.rate,gst:+l.gst||0,tr:Math.round(l.tr/l.q*q*100)/100};
@@ -717,7 +728,7 @@ function purPaper(items,f){
   ${items.map((x,i)=>`<tr><td>${i+1}</td><td>${dlong(x.d)}</td><td>${pimg(x.p)}${esc(x.p)}</td><td>${esc(x.sup)}</td><td class="n">${x.q}</td><td class="n">${inr(x.rate)}</td><td>${+x.gst?'Yes '+x.gst+'% ('+inr(gstAmt(x))+')':'No'}</td><td class="n">${inr(x.tr)}</td><td class="n">${inr(purTotal(x))}</td><td class="n">${inr(purTotal(x)/x.q)}</td></tr>`).join('')}</tbody>
   <tfoot><tr><td colspan="4">Total</td><td class="n">${sum(items,x=>x.q)}</td><td></td><td></td><td class="n">${inr(sum(items,x=>+x.tr||0))}</td><td class="n">${inr(sum(items,purTotal))}</td><td></td></tr></tfoot></table></div>
   <h4>Product-wise total</h4><div class="scroll"><table><thead><tr><th>Product</th><th class="n">Total qty</th><th class="n">GST paid</th><th class="n">Total paid</th><th class="n">Average cost each</th></tr></thead><tbody>
-  ${Object.keys(m).sort().map(k=>`<tr><td>${pimg(k)}${esc(k)}</td><td class="n">${m[k].q}</td><td class="n">${inr(m[k].g)}</td><td class="n">${inr(m[k].t)}</td><td class="n">${inr(m[k].t/m[k].q)}</td></tr>`).join('')}</tbody></table></div></div>`;
+  ${Object.keys(m).sort().map(k=>`<tr><td>${pimg(k)}${esc(k)}</td><td class="n">${qf(m[k].q)}</td><td class="n">${inr(m[k].g)}</td><td class="n">${inr(m[k].t)}</td><td class="n">${inr(m[k].t/m[k].q)}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 document.addEventListener('click',async e=>{
   const pdf=e.target.closest('[data-ppdf]'),csv=e.target.closest('[data-pcsv]');if(!pdf&&!csv)return;
@@ -746,7 +757,7 @@ function stockView(){
       <div class="meta"><span>Avg cost <b>${inr(ac)}</b></span><span>Stock value <b>${inr(stockValue(n))}</b></span><span>Selling <b>${inr(LIST[n])}</b></span></div>
       ${l?`<div class="btns" style="margin:0 0 10px"><button class="btn sm ${low?'':'blue'}" data-rs>+ Restock</button></div>
       <div class="rs" hidden><div class="calc"><span>Same as last time: <b>${esc(l.sup)}</b></span><span><b>${inr(l.rate)}</b> each${+l.gst?' + '+l.gst+'% GST':''}${l.tr?' + '+inr(l.tr/l.q)+' transport each':''}</span></div>
-        <div class="fld" style="margin-top:10px"><span class="lbl">Quantity received</span><div class="step"><button type="button" data-rstep="-1" aria-label="Decrease">&minus;</button><input type="number" inputmode="numeric" min="1" value="10" data-rsq aria-label="Quantity received"><button type="button" data-rstep="1" aria-label="Increase">+</button></div></div>
+        <div class="fld" style="margin-top:10px"><span class="lbl">Quantity received</span><div class="step"><button type="button" data-rstep="-1" aria-label="Decrease">&minus;</button><input type="number" inputmode="decimal" min="0" step="any" value="10" data-rsq aria-label="Quantity received"><button type="button" data-rstep="1" aria-label="Increase">+</button></div></div>
         <div class="calc" data-rsc></div><div class="btns"><button class="btn" data-rsadd>Add to stock</button></div></div>`
         :`<p class="hint" style="margin:0 0 10px">No purchase yet. Add the first one in Purchases.</p>`}
       <details><summary>${lots.length} purchase lot${lots.length===1?'':'s'}</summary>${lots.map(x=>`<div class="lot">${dshort(x.d)} &middot; ${x.q} @ ${inr(x.rate)}${x.tr?' + '+inr(x.tr)+' transport':''} &middot; ${esc(x.sup)} &middot; <b>${rl[x.id]} left</b></div>`).join('')}</details></article>`}).join('')}</div></div>`;
@@ -760,7 +771,7 @@ function phFix(i){const p=document.createElement('span');p.className='pth ph';p.
 function ordRows(o){const m={};
   o.forEach(x=>{const k=x.plat+'|'+x.p+'|'+x.status;(m[k]=m[k]||{plat:x.plat,p:x.p,status:x.status,q:0}).q+=x.q});
   const g=Object.values(m).sort((a,b)=>PLATS.indexOf(a.plat)-PLATS.indexOf(b.plat)||a.p.localeCompare(b.p)||STATUS.indexOf(a.status)-STATUS.indexOf(b.status));
-  return g.map(x=>`<tr><td>${x.plat}</td><td>${pimg(x.p)}${esc(x.p)}</td><td class="n">${x.q}</td><td>${x.status}</td></tr>`).join('')||'<tr><td colspan="4">No online orders</td></tr>'}
+  return g.map(x=>`<tr><td>${x.plat}</td><td>${pimg(x.p)}${esc(x.p)}</td><td class="n">${qf(x.q)}</td><td>${x.status}</td></tr>`).join('')||'<tr><td colspan="4">No online orders</td></tr>'}
 function dailyPaper(d){
   const s=state.sales.filter(x=>x.d===d),o=state.orders.filter(x=>x.d===d),e=state.expenses.filter(x=>x.d===d);
   const rev=sum(s,saleAmt),pr=sum(s,saleProfit),cash=sum(s.filter(x=>x.mode==='Cash'),saleAmt),onl=rev-cash;
@@ -770,7 +781,7 @@ function dailyPaper(d){
   <div class="pt"><div><span>Revenue</span><b>${inr(rev)}</b></div><div><span>Profit</span><b>${inr(pr)}</b></div><div><span>Margin</span><b>${rev?(pr/rev*100).toFixed(1):0}%</b></div><div><span>Items sold</span><b>${sum(s,x=>x.q)}</b></div></div>
   <h4>Shop collection</h4><div class="pt"><div><span>Cash</span><b>${inr(cash)}</b></div><div><span>Online</span><b>${inr(onl)}</b></div></div>
   <h4>Profit by product (shop)</h4><div class="scroll"><table><thead><tr><th>Product</th><th class="n">Qty</th><th class="n">Sales</th><th class="n">Profit</th></tr></thead><tbody>
-  ${Object.keys(byP).map(k=>`<tr><td>${pimg(k)}${esc(k)}</td><td class="n">${byP[k].q}</td><td class="n">${inr(byP[k].r)}</td><td class="n">${inr(byP[k].p)}</td></tr>`).join('')||'<tr><td colspan="4">No shop sales</td></tr>'}</tbody>${s.length?`<tfoot><tr><td>Total</td><td class="n">${sum(s,x=>x.q)}</td><td class="n">${inr(rev)}</td><td class="n">${inr(pr)}</td></tr></tfoot>`:''}</table></div>
+  ${Object.keys(byP).map(k=>`<tr><td>${pimg(k)}${esc(k)}</td><td class="n">${qf(byP[k].q)}</td><td class="n">${inr(byP[k].r)}</td><td class="n">${inr(byP[k].p)}</td></tr>`).join('')||'<tr><td colspan="4">No shop sales</td></tr>'}</tbody>${s.length?`<tfoot><tr><td>Total</td><td class="n">${sum(s,x=>x.q)}</td><td class="n">${inr(rev)}</td><td class="n">${inr(pr)}</td></tr></tfoot>`:''}</table></div>
   <h4>Online marketplace orders</h4><div class="scroll"><table><thead><tr><th>Platform</th><th>Product</th><th class="n">Qty</th><th>Status</th></tr></thead><tbody>
   ${ordRows(o)}</tbody></table></div>
   <h4>Expenses</h4><div class="scroll"><table><thead><tr><th>Type</th><th>Note</th><th>Paid by</th><th class="n">Amount</th></tr></thead><tbody>
@@ -792,7 +803,7 @@ function monthlyPaper(){
   if(rep.online){const o=state.orders.filter(x=>inRange(x.d,from,to)&&x.status!=='Cancelled');const m={};
     o.forEach(x=>{(m[x.p]=m[x.p]||{Amazon:0,Meesho:0,Flipkart:0})[x.plat]+=x.q});
     on=`<h4>Online orders by product</h4><div class="scroll"><table><thead><tr><th>Product</th>${PLATS.map(p=>`<th class="n">${p}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
-    ${Object.keys(m).map(k=>`<tr><td>${pimg(k)}${esc(k)}</td>${PLATS.map(p=>`<td class="n">${m[k][p]}</td>`).join('')}<td class="n">${PLATS.reduce((a,p)=>a+m[k][p],0)}</td></tr>`).join('')||'<tr><td colspan="5">No online orders in this range</td></tr>'}</tbody></table></div>`}
+    ${Object.keys(m).map(k=>`<tr><td>${pimg(k)}${esc(k)}</td>${PLATS.map(p=>`<td class="n">${qf(m[k][p])}</td>`).join('')}<td class="n">${qf(PLATS.reduce((a,p)=>a+m[k][p],0))}</td></tr>`).join('')||'<tr><td colspan="5">No online orders in this range</td></tr>'}</tbody></table></div>`}
   return `<div class="paper"><div class="ph"><div><h2>${esc(shopName())}</h2><small>Report &middot; ${dlong(from)} to ${dlong(to)}</small></div><small>${rep.shopOnly?'Shop only':'Shop + online'}</small></div>
   <div class="pt"><div><span>Shop sales</span><b>${inr(rev)}</b></div><div><span>Shop profit</span><b>${inr(pr)}</b></div><div><span>Margin</span><b>${rev?(pr/rev*100).toFixed(1):0}%</b></div><div><span>${rep.shopOnly?'Profit after expenses':'Expenses'}</span><b>${inr(rep.shopOnly?pr-ex:ex)}</b></div></div>
   <h4>Day by day</h4><div class="scroll"><table><thead><tr><th>Date</th><th class="n">Cash sales</th><th class="n">Online sales</th><th class="n">Cash exp.</th><th class="n">Online exp.</th></tr></thead><tbody>
@@ -855,7 +866,7 @@ function invPaper(){
   <div style="display:flex;justify-content:space-between;gap:12px;margin-top:44px;font-size:12px"><span ${mut}>Thank you for your business.</span><span style="border-top:1px solid;padding-top:4px">For ${esc(shopName())}</span></div></div>`;
 }
 function invRows(){return inv.items.map((x,i)=>`<div class="irow"><select data-ii="${i}" data-k="p" aria-label="Item">${[...new Set([x.p,...names()])].map(n=>`<option ${n===x.p?'selected':''}>${esc(n)}</option>`).join('')}</select>
-  <input type="number" inputmode="numeric" min="1" value="${x.q}" data-ii="${i}" data-k="q" aria-label="Quantity"><input type="number" inputmode="decimal" min="0" step="any" value="${x.rate}" data-ii="${i}" data-k="rate" aria-label="Rate">
+  <input type="number" inputmode="decimal" min="0" step="any" value="${x.q}" data-ii="${i}" data-k="q" aria-label="Quantity"><input type="number" inputmode="decimal" min="0" step="any" value="${x.rate}" data-ii="${i}" data-k="rate" aria-label="Rate">
   <button class="xb" data-ix="${i}" aria-label="Remove item">&times;</button></div>`).join('')}
 
 function invList(){
@@ -956,7 +967,7 @@ function productsView(){
   <div class="split"><section class="card form"><h2 id="pt">Add product</h2><div class="grid2">
   <div class="fld full"><label for="pn">Product name</label><input id="pn" type="text" placeholder="e.g. Nice Bottle"></div>
   <div class="fld"><label for="pp">Selling price</label><input id="pp" type="number" inputmode="decimal" min="0" step="any"></div>
-  <div class="fld"><label for="pl">Alert when stock is at</label><input id="pl" type="number" inputmode="numeric" min="0" value="10"></div>
+  <div class="fld"><label for="pl">Alert when stock is at</label><input id="pl" type="number" inputmode="decimal" min="0" step="any" value="10"></div>
   <div class="fld full"><span class="lbl">Photo (optional)</span><label class="photobox" for="pf"><img id="ppreview" alt="" hidden><span id="pphint">+ Tap to add photo</span></label><input id="pf" type="file" accept="image/*" hidden><label class="btn ghost sm cam" for="pfc">Take photo with camera</label><input id="pfc" type="file" accept="image/*" capture="environment" hidden></div>
   <div class="fld full"><div class="opt" style="margin:0"><label><input type="checkbox" id="pw">Available for wholesale</label></div></div>
   <div class="fld full" id="wbox" hidden><div class="grid2">
@@ -999,7 +1010,7 @@ function productsMount(){
       return}
     if(e.target.id==='pcancel'){stop();return}
     if(e.target.id==='psave'){
-      const btn=e.target,name=$('#pn').value.trim(),price=+$('#pp').value,lim=Math.max(0,Math.round(+$('#pl').value)||0),file=$('#pf').files[0]||$('#pfc').files[0];
+      const btn=e.target,name=$('#pn').value.trim(),price=+$('#pp').value,lim=Math.max(0,qf($('#pl').value)),file=$('#pf').files[0]||$('#pfc').files[0];
       perr='';if(!name){toast('Please enter the product name');return}
       if($('#pp').value===''||price<0){toast('Please enter the selling price');return}
       const wOn=$('#pw').checked,wp=+$('#pwp').value,mq=Math.round(+$('#pmoq').value)||0;
@@ -1197,6 +1208,76 @@ async function startApp(session){
   catch(err){$('#loadmsg').innerHTML='Could not load your data.<br><small>'+esc(err.message||err)+'</small><br><small>If this is the first time, check that the SQL setup was run.</small><br><button class="btn sm" id="retry" style="margin-top:12px">Try again</button>';return}
   $('#loading').hidden=true;$('#shell').hidden=false;draw();
 }
+/* ===== ZV-UPDATE-1: decimals, live line charts, minimise stock alert ===== */
+function qf(n){return Math.round((+n||0)*1000)/1000}
+function bump(v,s){const n=qf((+v||0)+(+s));return n>0?n:(+v||1)}
+const oldWords=words;
+words=function(n){const t=Math.round(n*100),r=Math.floor(t/100),p=t-r*100;return oldWords(r)+(p?' and '+oldWords(p)+' Paise':'')};
+
+let alertMin=false;try{alertMin=localStorage.getItem('zv_alert_min')==='1'}catch(_){}
+alertHTML=function(onStock){
+  const l=lowItems();if(!l.length)return '';
+  return `<section class="alert ${alertMin?'min':''}" data-salert="${onStock?1:0}" role="alert"><div class="at"><b>Stock alert</b><span>${l.length} product${l.length>1?'s':''} running out</span>
+  <button class="amin" type="button" data-amin aria-expanded="${!alertMin}">${alertMin?'Show ▾':'Minimise ▴'}</button></div>
+  ${alertMin?'':l.map(x=>`<div class="ar"><span>${esc(x.n)}</span><b>${x.s<=0?'Out of stock':'Only '+x.s+' left'}</b></div>`).join('')+(onStock?'':'<button class="btn sm" data-go="stock">Restock now</button>')}</section>`;
+};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-amin]');if(!b)return;
+  alertMin=!alertMin;try{localStorage.setItem('zv_alert_min',alertMin?'1':'0')}catch(_){}
+  const s=b.closest('[data-salert]');s.outerHTML=alertHTML(s.dataset.salert==='1');
+});
+
+function lineChart(days,series,fmt,label){
+  const W=360,H=190,pl=36,pr=10,pt=10,pb=24,ph=H-pt-pb,step=(W-pl-pr)/(days.length-1);
+  const max=Math.max(1,...series.flatMap(s=>s.v)),mag=Math.pow(10,Math.floor(Math.log10(max))),top=Math.max(4,Math.ceil(max/mag)*mag);
+  const X=i=>pl+step*i,Y=v=>pt+ph*(1-v/top);
+  let g='',p='',hit='';
+  for(let i=0;i<=4;i++){const v=top*i/4;g+=`<line class="g" x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${pl-5}" y="${Y(v)+3}" text-anchor="end">${v>=1000?qf(v/1000)+'k':qf(v)}</text>`}
+  series.forEach(s=>{const pts=s.v.map((v,i)=>X(i)+','+Y(v)).join(' ');
+    p+=`<polygon points="${X(0)},${Y(0)} ${pts} ${X(days.length-1)},${Y(0)}" style="fill:${s.c};opacity:.09"/><polyline class="ln" pathLength="1" points="${pts}" style="stroke:${s.c}"/>`
+      +s.v.map((v,i)=>`<circle cx="${X(i)}" cy="${Y(v)}" r="3" style="fill:${s.c}"/>`).join('')});
+  days.forEach((d,i)=>{
+    const tip=`<b>${dshort(d)}</b>`+series.map(s=>`<span><i style="background:${s.c}"></i>${s.n}: ${fmt(s.v[i])}</span>`).join('')+`<b>Total: ${fmt(qf(sum(series,s=>s.v[i])))}</b>`;
+    hit+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${+d.slice(8)}/${+d.slice(5,7)}</text><rect class="hit" x="${X(i)-step/2}" y="${pt}" width="${step}" height="${ph}" data-x="${X(i)/W*100}" data-tip="${esc(tip)}" tabindex="0"/>`});
+  return `<div class="chart"><svg class="bars" viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">${g}${p}<line class="guide" y1="${pt}" y2="${pt+ph}" style="display:none"/>${hit}</svg><div class="tip" hidden></div></div>
+  <div class="legend">${series.map(s=>`<span><i style="background:${s.c}"></i>${s.n}</span>`).join('')}</div>`;
+}
+function hideTips(){document.querySelectorAll('.chart').forEach(c=>{c.querySelector('.tip').hidden=true;c.querySelector('.guide').style.display='none'})}
+function showTip(e){
+  const r=e.target.closest&&e.target.closest('.chart .hit');
+  if(!r){if(e.type!=='focusin')hideTips();return}
+  hideTips();const c=r.closest('.chart'),t=c.querySelector('.tip'),g=c.querySelector('.guide'),x=+r.dataset.x;
+  t.innerHTML=r.dataset.tip;t.hidden=false;t.style.left=x+'%';t.style.transform=`translateX(-${x}%)`;
+  g.setAttribute('x1',x*3.6);g.setAttribute('x2',x*3.6);g.style.display='';
+}
+['pointermove','pointerdown','focusin'].forEach(n=>document.addEventListener(n,showTip));
+
+dashboard=function(){
+  if(!names().length)return onboarding();
+  const live=x=>x.status!=='Cancelled';
+  const ts=state.sales.filter(x=>x.d===TODAY),to=state.orders.filter(x=>x.d===TODAY&&live(x)),te=state.expenses.filter(x=>x.d===TODAY);
+  const days=[];for(let i=6;i>=0;i--){const dt=new Date();dt.setDate(dt.getDate()-i);days.push(dstrOf(dt))}
+  const sales=m=>days.map(d=>sum(state.sales.filter(x=>x.d===d&&x.mode===m),saleAmt));
+  const qty=p=>days.map(d=>sum(state.orders.filter(x=>x.d===d&&x.plat===p&&live(x)),x=>x.q));
+  const low=names().map(n=>({n,s:stockOf(n),lim:LIM[n]})).sort((a,b)=>a.s-b.s).slice(0,4);
+  const pc=PLATS.map(p=>{const o=to.filter(x=>x.plat===p);return {p,q:sum(o,x=>x.q),n:o.length}}),mx=Math.max(...pc.map(x=>x.q),1);
+  const ym=TODAY.slice(0,7),month=state.sales.filter(x=>x.d.startsWith(ym)),mexp=state.expenses.filter(x=>x.d.startsWith(ym));
+  const col={Amazon:'#E8890C',Meesho:'#C2298A',Flipkart:'#2F6FE4'};
+  return `<div class="view"><div class="head"><h1>Today at a glance</h1><p>${dlong(TODAY)}</p></div>
+  ${alertHTML()}<div class="kpis"><div class="kpi hero"><span>Shop sales today</span><strong>${inr(sum(ts,saleAmt))}</strong><small>${sum(ts,x=>x.q)} items sold &middot; profit ${inr(sum(ts,saleProfit))}</small></div>
+    <div class="kpi"><span>Online order quantity</span><strong>${sum(to,x=>x.q)}</strong><small>${to.length} orders</small></div>
+    <div class="kpi"><span>Expenses today</span><strong>${inr(sum(te,x=>x.amt))}</strong><small>${te.length} entries</small></div></div>
+  <div class="dash"><div style="display:grid;gap:16px;align-content:start;min-width:0">
+    <section class="card"><h3>Shop sales, last 7 days</h3>${lineChart(days,[{n:'Cash',c:'var(--blue)',v:sales('Cash')},{n:'Online',c:'var(--orange)',v:sales('Online')}],inr,'Shop sales per day')}</section>
+    <section class="card"><h3>Online order quantity, last 7 days</h3>${lineChart(days,PLATS.map(p=>({n:p,c:col[p],v:qty(p)})),v=>v+' pcs','Online order quantity per day')}</section></div>
+  <div style="display:grid;gap:16px;align-content:start;min-width:0">
+    <section class="card"><h3>Order quantity today</h3>${pc.map(x=>`<div class="bar-row" title="${x.n} orders"><span>${x.p}</span><div class="tr"><i style="width:${x.q/mx*100}%"></i></div><b>${x.q}</b></div>`).join('')}</section>
+    <section class="card"><h3>Lowest stock</h3><div class="rows">${low.map(x=>`<div class="r"><span>${esc(x.n)}</span><b class="${x.s<=x.lim?'minus':''}">${x.s} left</b></div>`).join('')}</div></section>
+    <section class="card"><h3>${MON[+TODAY.slice(5,7)-1]} ${TODAY.slice(0,4)} so far</h3><div class="rows"><div class="r"><span>Shop sales</span><b>${inr(sum(month,saleAmt))}</b></div>
+      <div class="r"><span>Shop profit</span><b class="plus">${inr(sum(month,saleProfit))}</b></div><div class="r"><span>Expenses</span><b>${inr(sum(mexp,x=>x.amt))}</b></div>
+      <div class="r"><span>Net shop profit</span><b>${inr(sum(month,saleProfit)-sum(mexp,x=>x.amt))}</b></div></div></section></div></div></div>`;
+};
+
 let booted=null,recovery=false;
 function init(){
   if(!window.supabase||SUPABASE_URL.includes('PASTE')||SUPABASE_KEY.includes('PASTE')){
