@@ -301,98 +301,7 @@ svg.bars .guide{stroke:var(--muted);stroke-dasharray:3 3}
 .amin{margin-left:auto;border:1px solid var(--bad);background:var(--surface);color:var(--bad);border-radius:8px;padding:5px 10px;font-size:12px;font-weight:700}
 .alert.min{padding:10px 14px}.alert.min .at{margin:0;align-items:center}
 </style>
-  <script>
-/* Zenveera add-on: optional GST + Colour / Black & white invoice PDF. Paste just above </body>. */
-(()=>{
-document.head.insertAdjacentHTML('beforeend',`<style>
-.iv{--a:#1F4FB8;--b:#D64F08;--tint:#EEF3FD;--mut:#5C677F;--ln:#DCE3F0;padding:0;overflow:hidden;font-size:13px}
-.iv-top{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px;background:var(--tint);border-top:8px solid var(--a);border-bottom:3px solid var(--b)}
-.iv-shop{display:flex;gap:12px;align-items:flex-start;flex:1 1 250px;min-width:0}
-.iv-shop img{width:96px;max-height:64px;object-fit:contain;background:#fff;border-radius:6px;flex:none}
-.iv-shop h2{font-size:20px;color:var(--a)}
-.iv small{color:var(--mut);font-size:12px}
-.iv-meta{text-align:right;margin-left:auto}
-.iv-meta strong{display:block;font:700 24px var(--f-head);color:var(--a)}
-.iv-body{padding:16px 18px 20px}
-.iv-to{border-left:4px solid var(--b);padding-left:10px;margin-bottom:14px;overflow-wrap:anywhere}
-.iv th{background:var(--a);color:#fff;text-transform:none;letter-spacing:0;font-size:12px}
-.iv td{border-bottom:1px solid var(--ln)}
-.iv td:nth-child(2){white-space:normal}
-.iv-sum{width:min(100%,290px);margin:10px 0 0 auto;break-inside:avoid}
-.iv-sum div{display:flex;justify-content:space-between;gap:12px;padding:5px 10px}
-.iv-sum .iv-total{background:var(--a);color:#fff;font:700 17px var(--f-head);border-radius:6px;margin:4px 0}
-.iv-sum .iv-due{font-weight:700;border:1.5px solid var(--b);border-radius:6px}
-.iv-sign{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:48px;break-inside:avoid}
-.iv-sign span{border-top:1px solid;padding-top:4px}
-.iv.bw{--a:#000;--b:#000;--tint:#fff;--mut:#000;--ln:#777;color:#000;border-color:#000}
-.iv.bw .iv-top{border-top:0;border-bottom:2px solid #000}
-.iv.bw img{filter:grayscale(1) contrast(1.4)}
-.iv.bw th{background:#fff;color:#000;border-top:2px solid #000;border-bottom:2px solid #000}
-.iv.bw .iv-sum .iv-total{background:#fff;color:#000;border:2px solid #000;border-radius:0}
-.iv.bw .iv-sum .iv-due{border:1px dashed #000;border-radius:0}
-.iv.bw .stamp{color:#000}
-</style>`);
-const r2=n=>Math.round(n*100)/100;
-const totals=()=>{
-  const subtotal=r2(sum(inv.items,x=>x.q*x.rate)),disc=Math.min(Math.max(+inv.disc||0,0),subtotal);
-  const rate=Math.max(+inv.gst||0,0),gst=r2((subtotal-disc)*rate/100),total=r2(subtotal-disc+gst);
-  const paid=inv.status==='Paid'?total:inv.status==='Partial'?Math.min(Math.max(+inv.paid||0,0),total):0;
-  return {subtotal,disc,rate,gst,total,paid,due:r2(total-paid)};
-};
-invPaper=function(bw){
-  const t=totals(),row=(l,v,c)=>`<div class="${c||''}"><span>${l}</span><span>${v}</span></div>`;
-  return `<div class="paper iv ${bw?'bw':''}"><div class="iv-top"><div class="iv-shop"><img src="${esc(state.settings.logo_url||DEFAULT_LOGO)}" alt=""><div><h2>${esc(shopName())}</h2><small>Shop No. 15, Sahjanand Shine, Near Guda Water Tank,<br>Vavol, Gandhinagar - 382016, Gujarat<br>Contact: +91 7990818211<br>Email: zenveeraworld2511@gmail.com</small></div></div>
-  <div class="iv-meta"><strong>Invoice</strong><small>No. ${esc(inv.no)}<br>${inv.date?dlong(inv.date):''}</small><br>
-  <span class="stamp ${inv.status}">${{Paid:'PAID',Pending:'BILL PENDING',Partial:'PARTLY PAID'}[inv.status]}</span></div></div>
-  <div class="iv-body"><div class="iv-to"><small>Billed to</small><br><b>${esc(inv.cust)||'Customer name'}</b>${inv.caddr?'<br>'+esc(inv.caddr):''}${inv.phone?'<br>'+esc(inv.phone):''}</div>
-  <div class="scroll"><table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
-  ${inv.items.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.p)}</td><td class="n">${x.q}</td><td class="n">${inr(x.rate)}</td><td class="n">${inr(x.q*x.rate)}</td></tr>`).join('')}</tbody></table></div>
-  <div class="iv-sum">${row('Subtotal',inr(t.subtotal))}${t.disc?row('Discount','- '+inr(t.disc)):''}${t.rate?row('GST ('+t.rate+'%)','+ '+inr(t.gst)):''}
-  ${row('Final amount',inr(t.total),'iv-total')}${inv.status==='Partial'?row('Received',inr(t.paid)):''}${t.due?row('Balance due',inr(t.due),'iv-due'):''}</div>
-  <p><b>In words:</b> Rupees ${words(t.total)} Only</p>
-  <p>${inv.status!=='Pending'?'Payment mode: '+inv.mode:''}${t.due&&inv.due?' &nbsp; Please pay by '+dlong(inv.due):''}${inv.note?'<br>Note: '+esc(inv.note):''}</p>
-  ${t.disc?`<p><b>You saved ${inr(t.disc)} on this bill!</b></p>`:''}
-  <div class="iv-sign"><small>Thank you for your business.</small><span>For ${esc(shopName())}</span></div></div></div>`;
-};
-const base=invoice;
-invoice=function(){
-  const h=base(),field=`<div class="fld"><label for="i_gst">GST % (optional)</label><input id="i_gst" type="number" min="0" step="any" inputmode="decimal" data-ic="gst" value="${esc(inv.gst??'')}"></div>`;
-  return h.replace(/(<input id="i_disc"[^>]*><\/div>)/,'$1'+field)
-    .replace('<button class="btn blue" data-pdf="1">Download PDF</button>','')
-    .replace('<div class="btns"><button class="btn ghost" id="inew"','<div class="btns"><button class="btn blue" data-ipdf="color">Colour PDF</button><button class="btn ghost" data-ipdf="bw" style="flex:1;border:2px solid var(--fg)">Black &amp; white PDF</button></div><div class="btns"><button class="btn ghost" id="inew"');
-};
-async function saveBill(btn){
-  if(!inv.cust.trim())return toast('Please enter the customer name');
-  const t=totals();
-  if(inv.status==='Partial'&&!(t.paid>0&&t.due>0))return toast('For Partial, received must be more than 0 and less than the final amount');
-  const row={no:inv.no.trim()||nextNo(),d:inv.date||TODAY,due:inv.due||null,cust:inv.cust.trim(),phone:inv.phone,caddr:inv.caddr,items:inv.items,disc:t.disc,total:t.total,paid:t.paid,status:inv.status,mode:inv.mode,note:inv.note};
-  const old=state.invoices.find(v=>v.id===inv.id);
-  if(t.rate||(old&&'gst' in old))row.gst=t.rate;
-  btn.disabled=true;
-  const q=inv.id?sb.from('invoices').update(row).eq('id',inv.id):sb.from('invoices').insert(row);
-  const {data,error}=await q.select().single();btn.disabled=false;
-  if(error)return toast(/gst/i.test(error.message)?'To save a GST bill, first run the GST SQL line in Supabase':error.code==='23505'?'This invoice number is already used':'Could not save: '+error.message);
-  state.invoices=state.invoices.filter(v=>v.id!==data.id).concat(data);inv.id=data.id;inv.no=data.no;draw();toast('Bill saved');
-}
-async function download(bw){
-  let box=$('#ibox');if(!box){box=document.createElement('div');box.id='ibox';box.className='print-area printonly';document.body.appendChild(box)}
-  box.innerHTML=invPaper(bw);
-  const st=document.createElement('style');st.textContent='@page{size:A4 portrait;margin:10mm}';document.head.appendChild(st);
-  document.body.classList.add('pp');const old=document.title;document.title='Invoice-'+(inv.no||'bill')+(bw?'-BW':'');
-  window.addEventListener('afterprint',()=>{document.body.classList.remove('pp');st.remove();document.title=old;box.innerHTML=''},{once:true});
-  toast('In the print window, choose your printer or "Save as PDF"');
-  await Promise.all([...box.querySelectorAll('img')].map(i=>i.decode().catch(()=>{})));
-  window.print();
-}
-window.addEventListener('click',e=>{
-  if(location.hash!=='#invoice')return;const b=e.target.closest('button');if(!b)return;
-  if(b.id==='isave'){e.stopPropagation();saveBill(b)}
-  else if(b.dataset.ipdf)download(b.dataset.ipdf==='bw');
-  else if(b.id==='inew'||(b.dataset.idel==inv.id&&b.classList.contains('armed')))inv.gst='';
-  else if(b.dataset.iopen)inv.gst=+state.invoices.find(v=>v.id==b.dataset.iopen).gst||'';
-},true);
-})();
-</script>
+  
 </head>
 <body>
 
@@ -1539,6 +1448,98 @@ document.addEventListener('change',async e=>{
   if(t.id==='vfile'&&t.files[0]){try{await read(t.files[0]);render()}catch(x){toast(x.message)}}
 });
 const base=draw;draw=function(){base();if(location.hash==='#verify')render()};
+})();
+</script>
+  <script>
+/* Zenveera add-on: optional GST + Colour / Black & white invoice PDF. Paste just above </body>. */
+(()=>{
+document.head.insertAdjacentHTML('beforeend',`<style>
+.iv{--a:#1F4FB8;--b:#D64F08;--tint:#EEF3FD;--mut:#5C677F;--ln:#DCE3F0;padding:0;overflow:hidden;font-size:13px}
+.iv-top{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:18px;background:var(--tint);border-top:8px solid var(--a);border-bottom:3px solid var(--b)}
+.iv-shop{display:flex;gap:12px;align-items:flex-start;flex:1 1 250px;min-width:0}
+.iv-shop img{width:96px;max-height:64px;object-fit:contain;background:#fff;border-radius:6px;flex:none}
+.iv-shop h2{font-size:20px;color:var(--a)}
+.iv small{color:var(--mut);font-size:12px}
+.iv-meta{text-align:right;margin-left:auto}
+.iv-meta strong{display:block;font:700 24px var(--f-head);color:var(--a)}
+.iv-body{padding:16px 18px 20px}
+.iv-to{border-left:4px solid var(--b);padding-left:10px;margin-bottom:14px;overflow-wrap:anywhere}
+.iv th{background:var(--a);color:#fff;text-transform:none;letter-spacing:0;font-size:12px}
+.iv td{border-bottom:1px solid var(--ln)}
+.iv td:nth-child(2){white-space:normal}
+.iv-sum{width:min(100%,290px);margin:10px 0 0 auto;break-inside:avoid}
+.iv-sum div{display:flex;justify-content:space-between;gap:12px;padding:5px 10px}
+.iv-sum .iv-total{background:var(--a);color:#fff;font:700 17px var(--f-head);border-radius:6px;margin:4px 0}
+.iv-sum .iv-due{font-weight:700;border:1.5px solid var(--b);border-radius:6px}
+.iv-sign{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:48px;break-inside:avoid}
+.iv-sign span{border-top:1px solid;padding-top:4px}
+.iv.bw{--a:#000;--b:#000;--tint:#fff;--mut:#000;--ln:#777;color:#000;border-color:#000}
+.iv.bw .iv-top{border-top:0;border-bottom:2px solid #000}
+.iv.bw img{filter:grayscale(1) contrast(1.4)}
+.iv.bw th{background:#fff;color:#000;border-top:2px solid #000;border-bottom:2px solid #000}
+.iv.bw .iv-sum .iv-total{background:#fff;color:#000;border:2px solid #000;border-radius:0}
+.iv.bw .iv-sum .iv-due{border:1px dashed #000;border-radius:0}
+.iv.bw .stamp{color:#000}
+</style>`);
+const r2=n=>Math.round(n*100)/100;
+const totals=()=>{
+  const subtotal=r2(sum(inv.items,x=>x.q*x.rate)),disc=Math.min(Math.max(+inv.disc||0,0),subtotal);
+  const rate=Math.max(+inv.gst||0,0),gst=r2((subtotal-disc)*rate/100),total=r2(subtotal-disc+gst);
+  const paid=inv.status==='Paid'?total:inv.status==='Partial'?Math.min(Math.max(+inv.paid||0,0),total):0;
+  return {subtotal,disc,rate,gst,total,paid,due:r2(total-paid)};
+};
+invPaper=function(bw){
+  const t=totals(),row=(l,v,c)=>`<div class="${c||''}"><span>${l}</span><span>${v}</span></div>`;
+  return `<div class="paper iv ${bw?'bw':''}"><div class="iv-top"><div class="iv-shop"><img src="${esc(state.settings.logo_url||DEFAULT_LOGO)}" alt=""><div><h2>${esc(shopName())}</h2><small>Shop No. 15, Sahjanand Shine, Near Guda Water Tank,<br>Vavol, Gandhinagar - 382016, Gujarat<br>Contact: +91 7990818211<br>Email: zenveeraworld2511@gmail.com</small></div></div>
+  <div class="iv-meta"><strong>Invoice</strong><small>No. ${esc(inv.no)}<br>${inv.date?dlong(inv.date):''}</small><br>
+  <span class="stamp ${inv.status}">${{Paid:'PAID',Pending:'BILL PENDING',Partial:'PARTLY PAID'}[inv.status]}</span></div></div>
+  <div class="iv-body"><div class="iv-to"><small>Billed to</small><br><b>${esc(inv.cust)||'Customer name'}</b>${inv.caddr?'<br>'+esc(inv.caddr):''}${inv.phone?'<br>'+esc(inv.phone):''}</div>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Rate</th><th class="n">Amount</th></tr></thead><tbody>
+  ${inv.items.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.p)}</td><td class="n">${x.q}</td><td class="n">${inr(x.rate)}</td><td class="n">${inr(x.q*x.rate)}</td></tr>`).join('')}</tbody></table></div>
+  <div class="iv-sum">${row('Subtotal',inr(t.subtotal))}${t.disc?row('Discount','- '+inr(t.disc)):''}${t.rate?row('GST ('+t.rate+'%)','+ '+inr(t.gst)):''}
+  ${row('Final amount',inr(t.total),'iv-total')}${inv.status==='Partial'?row('Received',inr(t.paid)):''}${t.due?row('Balance due',inr(t.due),'iv-due'):''}</div>
+  <p><b>In words:</b> Rupees ${words(t.total)} Only</p>
+  <p>${inv.status!=='Pending'?'Payment mode: '+inv.mode:''}${t.due&&inv.due?' &nbsp; Please pay by '+dlong(inv.due):''}${inv.note?'<br>Note: '+esc(inv.note):''}</p>
+  ${t.disc?`<p><b>You saved ${inr(t.disc)} on this bill!</b></p>`:''}
+  <div class="iv-sign"><small>Thank you for your business.</small><span>For ${esc(shopName())}</span></div></div></div>`;
+};
+const base=invoice;
+invoice=function(){
+  const h=base(),field=`<div class="fld"><label for="i_gst">GST % (optional)</label><input id="i_gst" type="number" min="0" step="any" inputmode="decimal" data-ic="gst" value="${esc(inv.gst??'')}"></div>`;
+  return h.replace(/(<input id="i_disc"[^>]*><\/div>)/,'$1'+field)
+    .replace('<button class="btn blue" data-pdf="1">Download PDF</button>','')
+    .replace('<div class="btns"><button class="btn ghost" id="inew"','<div class="btns"><button class="btn blue" data-ipdf="color">Colour PDF</button><button class="btn ghost" data-ipdf="bw" style="flex:1;border:2px solid var(--fg)">Black &amp; white PDF</button></div><div class="btns"><button class="btn ghost" id="inew"');
+};
+async function saveBill(btn){
+  if(!inv.cust.trim())return toast('Please enter the customer name');
+  const t=totals();
+  if(inv.status==='Partial'&&!(t.paid>0&&t.due>0))return toast('For Partial, received must be more than 0 and less than the final amount');
+  const row={no:inv.no.trim()||nextNo(),d:inv.date||TODAY,due:inv.due||null,cust:inv.cust.trim(),phone:inv.phone,caddr:inv.caddr,items:inv.items,disc:t.disc,total:t.total,paid:t.paid,status:inv.status,mode:inv.mode,note:inv.note};
+  const old=state.invoices.find(v=>v.id===inv.id);
+  if(t.rate||(old&&'gst' in old))row.gst=t.rate;
+  btn.disabled=true;
+  const q=inv.id?sb.from('invoices').update(row).eq('id',inv.id):sb.from('invoices').insert(row);
+  const {data,error}=await q.select().single();btn.disabled=false;
+  if(error)return toast(/gst/i.test(error.message)?'To save a GST bill, first run the GST SQL line in Supabase':error.code==='23505'?'This invoice number is already used':'Could not save: '+error.message);
+  state.invoices=state.invoices.filter(v=>v.id!==data.id).concat(data);inv.id=data.id;inv.no=data.no;draw();toast('Bill saved');
+}
+async function download(bw){
+  let box=$('#ibox');if(!box){box=document.createElement('div');box.id='ibox';box.className='print-area printonly';document.body.appendChild(box)}
+  box.innerHTML=invPaper(bw);
+  const st=document.createElement('style');st.textContent='@page{size:A4 portrait;margin:10mm}';document.head.appendChild(st);
+  document.body.classList.add('pp');const old=document.title;document.title='Invoice-'+(inv.no||'bill')+(bw?'-BW':'');
+  window.addEventListener('afterprint',()=>{document.body.classList.remove('pp');st.remove();document.title=old;box.innerHTML=''},{once:true});
+  toast('In the print window, choose your printer or "Save as PDF"');
+  await Promise.all([...box.querySelectorAll('img')].map(i=>i.decode().catch(()=>{})));
+  window.print();
+}
+window.addEventListener('click',e=>{
+  if(location.hash!=='#invoice')return;const b=e.target.closest('button');if(!b)return;
+  if(b.id==='isave'){e.stopPropagation();saveBill(b)}
+  else if(b.dataset.ipdf)download(b.dataset.ipdf==='bw');
+  else if(b.id==='inew'||(b.dataset.idel==inv.id&&b.classList.contains('armed')))inv.gst='';
+  else if(b.dataset.iopen)inv.gst=+state.invoices.find(v=>v.id==b.dataset.iopen).gst||'';
+},true);
 })();
 </script>
 </body>
