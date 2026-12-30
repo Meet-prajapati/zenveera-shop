@@ -1542,5 +1542,99 @@ window.addEventListener('click',e=>{
 },true);
 })();
 </script>
+  <script>
+/* Zenveera add-on: Money taken + Bills. Paste just above the last </body>. */
+(()=>{
+const PAGES={money:{label:'Money taken',icon:'wallet'},bills:{label:'Bills',icon:'doc'}};
+for(const id in PAGES){const p=PAGES[id];R.push({id,label:p.label,long:p.label,icon:p.icon});
+  ['#sidenav','#more'].forEach(s=>$(s).insertAdjacentHTML('beforeend',`<button data-go="${id}">${ico(p.icon)}<span>${p.label}</span></button>`))}
+
+let rows=[],urls={},edit=null,find='';
+const page=()=>location.hash.slice(1);
+const fld=(id,label,type,val,extra)=>`<div class="fld full"><label for="${id}">${label}</label><input id="${id}" type="${type}" value="${esc(val??'')}" ${extra||''}></div>`;
+const sel=(id,label,opts,val)=>`<div class="fld full"><label for="${id}">${label}</label><select id="${id}">${opts.map(o=>`<option ${o===val?'selected':''}>${o}</option>`).join('')}</select></div>`;
+const num='min="0" step="any" inputmode="decimal"';
+
+function form(){
+  const e=rows.find(x=>x.id===edit)||{};
+  const body=page()==='money'
+    ?fld('xd','Date','date',e.d||TODAY)+fld('xperson','Person name','text',e.person,'placeholder="e.g. Vaibhav"')
+      +sel('xkind','Entry',['Money received','Money paid back'],e.kind)+fld('xamt','Amount (₹)','number',e.amt,num)
+      +sel('xmode','Payment mode',['Cash','UPI','Bank transfer','Cheque'],e.mode)+fld('xnote','For which goods / details','text',e.note)
+    :fld('xd','Bill date','date',e.d||TODAY)+fld('xperson','Bill from (supplier / company)','text',e.person)
+      +sel('xkind','Bill type',['Purchase','Transport','Electricity','Rent','Packing','Other'],e.kind)+fld('xamt','Amount (₹, optional)','number',e.amt,num)
+      +fld('xnote','Note (optional)','text',e.note)
+      +(edit?'':fld('xfile','Bill photos or PDF','file','','accept="image/*,application/pdf" multiple'));
+  return `<section class="card form"><h2>${edit?'Edit entry':page()==='money'?'Add money entry':'Upload bill'}</h2><div class="grid2">${body}</div>
+    <div class="btns">${edit?'<button class="btn ghost" data-x="cancel">Cancel</button>':''}<button class="btn" data-x="save">Save</button></div></section>`;
+}
+const acts=e=>`<button data-xedit="${e.id}">Edit</button><button class="del" data-xdel="${e.id}">Delete</button>`;
+function list(){
+  const money=page()==='money',q=find.trim().toLowerCase();
+  const l=rows.filter(e=>!q||[e.person,e.kind,e.note,e.d].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.d.localeCompare(a.d)||b.id-a.id);
+  let top='';
+  if(money){
+    const bal={};l.forEach(e=>bal[e.person]=qf((bal[e.person]||0)+(e.kind==='Money received'?+e.amt:-e.amt)));
+    top=`<div class="sum">${tile('Still to pay',inr(sum(Object.values(bal),v=>v)),'o')}${tile('Entries',l.length)}</div>
+      <section class="card" style="margin-bottom:12px"><div class="rows">${Object.keys(bal).map(n=>`<div class="r"><span>${esc(n)}</span><b>${inr(bal[n])}</b></div>`).join('')||'No entries yet.'}</div></section>`;
+  }else top=`<div class="sum">${tile('Bills',l.length,'b')}${tile('Total amount',inr(sum(l,e=>+e.amt||0)))}</div>`;
+  $('#xlist').innerHTML=top+'<div class="list">'+l.map(e=>`<article class="item"><div class="main"><b>${esc(e.person)}</b><span>${dlong(e.d)} &middot; ${esc(e.kind)}${money?' &middot; '+esc(e.mode):''}${e.note?' &middot; '+esc(e.note):''}</span></div>
+    <div class="side2"><strong>${inr(e.amt)}</strong></div><div class="acts">${acts(e)}${money?'':(e.files||[]).map((f,i)=>`<a href="${esc(urls[f]||'#')}" target="_blank" rel="noopener">View ${i+1}</a>`).join('')}</div></article>`).join('')+'</div>';
+}
+function render(){
+  const money=page()==='money';
+  $('#view').innerHTML=`<div class="view">${head(money?'Money taken':'Bills',money?'Money taken from people to buy goods, and what you have paid back. For your records only.':'All your bills in one place.')}
+    <div class="split">${form()}<section><div class="fld" style="margin-bottom:12px"><input id="xfind" type="text" placeholder="Search name, date or note" value="${esc(find)}"></div><div id="xlist"></div></section></div></div>`;
+  list();
+}
+async function open(){
+  const p=page();edit=null;find='';$('#view').innerHTML='<div class="empty">Loading…</div>';
+  try{
+    const data=await fetchAll(p);if(page()!==p)return;rows=data;urls={};
+    const files=p==='bills'?rows.flatMap(r=>r.files||[]):[];
+    if(files.length){const r=await sb.storage.from('bills').createSignedUrls(files,3600);(r.data||[]).forEach(x=>urls[x.path]=x.signedUrl)}
+    render();
+  }catch(err){$('#view').innerHTML='<div class="empty">Could not load. Run the SQL setup first.<br>'+esc(err.message)+'</div>'}
+}
+async function save(btn){
+  const p=page(),v=id=>$('#'+id).value.trim();
+  const row={d:v('xd'),person:v('xperson'),kind:v('xkind'),amt:+v('xamt')||0,note:v('xnote')};
+  if(!row.d||!row.person)return toast('Please enter the date and name');
+  if(p==='money'){row.mode=v('xmode');if(!(row.amt>0))return toast('Please enter the amount')}
+  const files=p==='bills'&&!edit?[...$('#xfile').files]:[];
+  if(p==='bills'&&!edit&&!files.length)return toast('Choose the bill photo or PDF');
+  btn.disabled=true;
+  try{
+    if(files.length){
+      row.files=[];
+      for(const [i,f] of files.entries()){
+        const pdf=f.type==='application/pdf',blob=pdf?f:await resizeImage(f,1600);
+        const path=UID+'/'+Date.now()+'-'+i+(pdf?'.pdf':'.jpg');
+        const {error}=await sb.storage.from('bills').upload(path,blob,{contentType:pdf?f.type:'image/jpeg'});
+        if(error)throw error;row.files.push(path);
+      }
+    }
+    const {error}=edit?await sb.from(p).update(row).eq('id',edit):await sb.from(p).insert(row);
+    if(error)throw error;
+    toast('Saved');await open();
+  }catch(err){toast('Could not save: '+err.message);btn.disabled=false}
+}
+document.addEventListener('click',async e=>{
+  if(!PAGES[page()])return;const b=e.target.closest('#view button');if(!b)return;
+  if(b.dataset.x==='save')return save(b);
+  if(b.dataset.x==='cancel'){edit=null;return render()}
+  if(b.dataset.xedit){edit=+b.dataset.xedit;render();return window.scrollTo(0,0)}
+  if(b.dataset.xdel){
+    if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Tap again to delete';return}
+    const p=page(),r=rows.find(x=>x.id==b.dataset.xdel),{error}=await sb.from(p).delete().eq('id',r.id);
+    if(error)return toast('Could not delete: '+error.message);
+    if(r.files?.length)await sb.storage.from('bills').remove(r.files);
+    rows=rows.filter(x=>x!==r);render();toast('Deleted');
+  }
+});
+document.addEventListener('input',e=>{if(e.target.id==='xfind'){find=e.target.value;list()}});
+const base=draw;draw=function(){base();if(PAGES[page()])open()};
+})();
+</script>
 </body>
 </html>
