@@ -559,7 +559,7 @@ const shopSale=crud({key:'sales',add:'Add shop sale',btn:'Add sale',done:'Sale a
 const ordDate=(e,tb)=>(!tb.from||e.d>=tb.from)&&(!tb.to||e.d<=tb.to);
 const ordSearch=(e,tb)=>{const q=(tb.q||'').trim().toLowerCase();return !q||String(e.oid).toLowerCase().includes(q)||String(e.p).toLowerCase().includes(q)};
 const chipsFor=(key,vals,cur,allLabel)=>vals.map(v=>`<button class="chip ${cur===v?'on':''}" data-tb="${key}" data-v="${v}">${v==='All'?allLabel:v}</button>`).join('');
-const normOid=s=>String(s||'').trim().toLowerCase();
+const normOid=s=>String(s||'').trim().toLowerCase().replace(/_1$/,'');
 const dupOrder=(oid,editId)=>{const k=normOid(oid);if(!k)return null;
   const own=editId&&state.orders.find(x=>x.id===editId);if(own&&normOid(own.oid)===k)return null;
   return state.orders.find(x=>x.id!==editId&&normOid(x.oid)===k)||null};
@@ -1315,14 +1315,13 @@ function init(){
 init();
 </script>
 <script>
-/* Zenveera add-on: month-end check + return condition. Load after the main script. */
+/* Zenveera add-on: month-end check v2 + return condition. */
 (()=>{
 const V={plat:'Meesho',month:dstrOf(new Date()).slice(0,7),rows:[],head:[],col:{},items:null,map:{}};
 const route={id:'verify',label:'Verify',long:'Month-end check',icon:'doc'};
 R.push(route);
 ['#sidenav','#more'].forEach(s=>$(s).insertAdjacentHTML('beforeend',`<button data-go="verify">${ico('doc')}<span>${route.long}</span></button>`));
 
-/* return condition on Returned / RTO orders */
 new MutationObserver(()=>document.querySelectorAll('#shell select[data-status]:not([data-cd])').forEach(s=>{
   s.dataset.cd=1;const o=state.orders.find(x=>x.id==s.dataset.status);
   if(!o||!['Returned','RTO'].includes(o.status))return;
@@ -1337,27 +1336,31 @@ document.addEventListener('change',async e=>{
 
 const script=()=>window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(new Error('Could not load the Excel reader'));document.head.appendChild(s)});
 const norm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const key=s=>String(s??'').trim().toLowerCase().replace(/^'/,'');
-function score(a,b){
-  const grams=s=>{const t=norm(s).replace(/ /g,''),g=new Set();for(let i=0;i<t.length-1;i++)g.add(t.slice(i,i+2));return g};
-  const A=norm(a).split(' '),B=norm(b).split(' '),x=grams(a),y=grams(b);
-  const words=B.filter(w=>A.includes(w)).length/B.length,letters=[...y].filter(g=>x.has(g)).length/(y.size||1);
-  return words*.7+letters*.3;
+const clean=s=>String(s??'').replace(/["'=\s]/g,'');
+const full=s=>clean(s).toLowerCase();
+/* Meesho adds _1, _2 later: match on the number before it */
+const suf=s=>V.plat==='Meesho'?(full(s).match(/_(\d+)$/)||[])[1]||'':'';
+const base=s=>V.plat==='Meesho'?full(s).replace(/_\d+$/,''):full(s);
+function score(name,prod){
+  const t=norm(name),tc=t.replace(/ /g,''),w=norm(prod).split(' ');
+  if(tc.includes(w.join('')))return 1+w.join('').length/1000;
+  return w.filter(x=>tc.includes(x)).length/w.length;
 }
 const best=n=>names().map(p=>({p,s:score(n,p)})).sort((a,b)=>b.s-a.s)[0];
-const status=t=>{t=norm(t);return /rto|undeliver|return to origin|rejected/.test(t)?'RTO':/return/.test(t)?'Returned':/cancel/.test(t)?'Cancelled':/out for/.test(t)?'Shipped':/deliver/.test(t)?'Delivered':/ship|transit/.test(t)?'Shipped':/pend|placed|ready|hold/.test(t)?'Placed':''};
+const status=t=>{t=norm(t);return /rto|undeliver|return to origin|rejected/.test(t)?'RTO':/return/.test(t)?'Returned':/cancel/.test(t)?'Cancelled':/pend|placed|ready|hold/.test(t)?'Placed':/out for/.test(t)?'Shipped':/deliver/.test(t)?'Delivered':/ship|transit/.test(t)?'Shipped':''};
 const date=v=>{if(v instanceof Date)return dstrOf(v);const s=String(v??'');let m=s.match(/(\d{4})-(\d\d)-(\d\d)/);if(m)return m[0];m=s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);return m?`${m[3]}-${pad(m[2])}-${pad(m[1])}`:''};
 
-const COLS={oid:['Order ID',/sub.?order|order.?id|order.?no/i],name:['Product name',/product.?name|item.?name|title|^product$|sku/i],q:['Quantity',/quantity|^qty/i],st:['Status',/status|reason for credit/i],d:['Order date',/order.?date|purchase.?date/i]};
+const COLS={oid:['Order ID',[/sub.?order/i,/order.?id/i,/order.?no/i]],name:['Product name',[/product.?name/i,/item.?name/i,/title|^product$/i,/sku/i]],q:['Quantity',[/quantity|^qty/i]],st:['Status',[/reason for credit/i,/status/i]],d:['Order date',[/order.?date|purchase.?date/i]]};
+const findCol=(h,list)=>{for(const r of list){const i=h.findIndex(c=>r.test(c));if(i>=0)return i}return -1};
 async function read(file){
   await script();
   const wb=XLSX.read(await file.arrayBuffer(),{type:'array',raw:true,cellDates:true});
   for(const n of wb.SheetNames){
     const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''});
-    const h=a.slice(0,25).findIndex(r=>r.filter(String).length>2&&r.some(c=>COLS.oid[1].test(c)));
+    const h=a.slice(0,25).findIndex(r=>r.filter(String).length>2&&findCol(r.map(String),COLS.oid[1])>=0);
     if(h<0)continue;
     V.head=a[h].map(String);V.rows=a.slice(h+1);V.items=null;
-    for(const k in COLS)V.col[k]=V.head.findIndex(c=>COLS[k][1].test(c));
+    for(const k in COLS)V.col[k]=findCol(V.head,COLS[k][1]);
     return;
   }
   throw new Error('No "Order ID" column found in this file');
@@ -1368,27 +1371,53 @@ async function compare(){
   if(error)return toast('Run the SQL step first: '+error.message);
   V.map={};data.forEach(m=>V.map[m.plat+'|'+m.rname]=m.p);
   const g={};
-  V.rows.forEach(r=>{const c=k=>V.col[k]<0?'':r[V.col[k]],oid=String(c('oid')).trim().replace(/^'/,''),name=String(c('name')).trim();
+  V.rows.forEach(r=>{const c=k=>V.col[k]<0?'':r[V.col[k]],oid=clean(c('oid')),name=String(c('name')).trim();
     if(!oid||!name)return;
-    const x=g[key(oid)+'|'+norm(name)]||(g[key(oid)+'|'+norm(name)]={oid,name,q:0,st:'',d:''});
+    const k=full(oid)+'|'+norm(name),x=g[k]||(g[k]={oid,name,q:0,st:'',d:''});
     x.q=Math.max(x.q,+c('q')||1);x.st=status(c('st'))||x.st;x.d=date(c('d'))||x.d});
   V.items=Object.values(g);render();
 }
 const prodOf=n=>{const p=V.map[V.plat+'|'+norm(n)];return names().includes(p)?p:''};
+/* learn the name from orders you already entered with the same Order ID */
+function suggest(n){
+  const votes={};
+  V.items.filter(x=>x.name===n).forEach(x=>state.orders.filter(o=>o.plat===V.plat&&base(o.oid)===base(x.oid)).forEach(o=>votes[o.p]=(votes[o.p]||0)+1));
+  const top=Object.keys(votes).sort((a,b)=>votes[b]-votes[a])[0];
+  if(top)return top;
+  const b=best(n);return b&&b.s>=.6?b.p:'';
+}
+/* same order saved twice (with or without _1): keep the first entry */
+function findDupes(mine){
+  const g={};mine.forEach(o=>(g[base(o.oid)+'|'+o.p]=g[base(o.oid)+'|'+o.p]||[]).push(o));
+  const extra=[];
+  Object.values(g).forEach(a=>{
+    a.sort((x,y)=>x.id-y.id);
+    const parts=new Set(a.map(o=>suf(o.oid)).filter(s=>s&&s!=='1'));
+    const seen=new Set();
+    a.forEach(o=>{const k=parts.size?(suf(o.oid)||'1'):'';if(seen.has(k))extra.push({o,keep:a[0]});else seen.add(k)});
+  });
+  return extra;
+}
 function results(){
   const unknown=[...new Set(V.items.filter(x=>!prodOf(x.name)).map(x=>x.name))];
-  if(unknown.length)return `<h3>Confirm ${unknown.length} product name${unknown.length>1?'s':''}</h3><p class="hint">Check each suggestion. Your answer is remembered for next month.</p>
-    ${unknown.map(n=>{const b=best(n),sug=b&&b.s>.45?b.p:'';return `<div class="fld" style="margin:12px 0"><span class="lbl">${esc(n)}</span><select data-name="${esc(n)}"><option value="">Choose product</option>${names().map(p=>`<option ${p===sug?'selected':''}>${esc(p)}</option>`).join('')}</select></div>`}).join('')}
+  if(unknown.length)return `<h3>Confirm ${unknown.length} product name${unknown.length>1?'s':''}</h3><p class="hint">Check each one. Your answer is remembered for next month.</p>
+    ${unknown.map(n=>{const sug=suggest(n);return `<div class="fld" style="margin:12px 0"><span class="lbl">${esc(n)}</span><select data-name="${esc(n)}"><option value="">Choose product</option>${names().map(p=>`<option ${p===sug?'selected':''}>${esc(p)}</option>`).join('')}</select></div>`}).join('')}
     <button class="btn" data-v="confirm">Yes, these are correct</button>`;
-  const mine=state.orders.filter(o=>o.plat===V.plat),seen=new Set(),out=[],count={};
-  V.items.forEach(x=>count[key(x.oid)]=(count[key(x.oid)]||0)+1);
+  const all=state.orders.filter(o=>o.plat===V.plat),extra=findDupes(all),gone=new Set(extra.map(x=>x.o.id));
+  const mine=all.filter(o=>!gone.has(o.id)),used=new Set(),out=[];
   V.changes=[];let same=0;
   const add=(text,change,tick)=>{const i=change?V.changes.push(change)-1:-1;out.push(`<label class="ar" style="display:flex;gap:10px;justify-content:flex-start">${change?`<input type="checkbox" data-i="${i}" ${tick?'checked':''}>`:''}<span>${text}</span></label>`)};
+  extra.forEach(({o,keep})=>add(`Duplicate: ${esc(o.oid)} (${esc(o.p)}, ${dshort(o.d)}). Delete it and keep the ${dshort(keep.d)} entry`,{del:o.id},true));
+  /* exact ID first, then same product, then the only order with that number */
+  const match=new Map(),lines={};
+  V.items.forEach(x=>lines[base(x.oid)]=(lines[base(x.oid)]||0)+1);
+  const pass=test=>V.items.forEach(x=>{if(match.has(x))return;const o=mine.find(o=>!used.has(o.id)&&base(o.oid)===base(x.oid)&&test(o,x));if(o){match.set(x,o);used.add(o.id)}});
+  pass((o,x)=>full(o.oid)===full(x.oid)&&o.p===prodOf(x.name));
+  pass((o,x)=>o.p===prodOf(x.name));
+  pass((o,x)=>lines[base(x.oid)]===1);
   V.items.forEach(x=>{
-    const p=prodOf(x.name),o=mine.find(o=>key(o.oid)===key(x.oid)),id=esc(x.oid);
-    if(o)seen.add(o.id);
-    if(count[key(x.oid)]>1)return add(`${id}: has several lines in the report (${esc(p)}, qty ${x.q}). Check by hand.`);
-    if(!o){if(state.orders.some(o=>key(o.oid)===key(x.oid)))return add(`${id}: saved under another platform. Check by hand.`);
+    const p=prodOf(x.name),o=match.get(x),id=esc(x.oid);
+    if(!o){if(state.orders.some(o=>o.plat!==V.plat&&base(o.oid)===base(x.oid)))return add(`${id}: saved under another platform. Check by hand.`);
       return add(`${id}: missing on your website. Add ${esc(p)} × ${x.q}, ${x.st||'Placed'}, at your selling price`,{row:{d:x.d||V.month+'-01',plat:V.plat,oid:x.oid,p,q:x.q,price:LIST[p],fee:0,status:x.st||'Placed'}},true)}
     const u={},t=[];
     if(x.st&&x.st!==o.status){u.status=x.st;t.push(`status ${o.status} → ${x.st}`)}
@@ -1397,13 +1426,12 @@ function results(){
     if(!t.length)return same++;
     add(`${id}: ${t.join(', ')}`,{id:o.id,u},!u.p&&!(['Returned','RTO'].includes(o.status)&&['Shipped','Delivered','Placed'].includes(u.status)));
   });
-  mine.filter(o=>o.d.startsWith(V.month)&&!seen.has(o.id)).forEach(o=>add(`${esc(o.oid)}: on your website (${esc(o.p)}) but not in this report`));
+  mine.filter(o=>o.d.startsWith(V.month)&&!used.has(o.id)).forEach(o=>add(`${esc(o.oid)}: on your website (${esc(o.p)}) but not in this report`));
   return `<h3>${same} orders match, ${out.length} to check</h3>${out.join('')||'<p>Everything matches.</p>'}
     <div class="btns">${V.changes.length?'<button class="btn" data-v="apply">Apply ticked changes</button>':''}<button class="btn blue" data-v="final">Download final report</button></div>`;
 }
 function render(){
-  const v=$('#view');
-  v.innerHTML=`<div class="view">${head('Month-end check','Upload the marketplace report. Nothing changes until you approve it.')}
+  $('#view').innerHTML=`<div class="view">${head('Month-end check','Upload the marketplace report. Nothing changes until you approve it.')}
   <section class="card form"><div class="grid2"><div class="fld"><label>Platform</label><select id="vplat">${PLATS.map(p=>`<option ${p===V.plat?'selected':''}>${p}</option>`).join('')}</select></div>
   <div class="fld"><label>Month</label><input id="vmonth" type="date" value="${V.month}-01"></div>
   <div class="fld full"><label>Report file (Excel, CSV or TXT)</label><input id="vfile" type="file" accept=".xlsx,.xls,.csv,.txt,.tsv"></div>
@@ -1415,9 +1443,10 @@ function save(name,blob){const a=document.createElement('a');a.href=URL.createOb
 async function act(a,btn){
   if(a==='compare')return compare();
   if(a==='confirm'){
-    const rows=[...document.querySelectorAll('[data-name]')].filter(s=>s.value).map(s=>({plat:V.plat,rname:norm(s.dataset.name),p:s.value}));
-    if(rows.length<document.querySelectorAll('[data-name]').length)return toast('Choose a product for every name');
-    const {error}=await sb.from('name_map').upsert(rows,{onConflict:'user_id,plat,rname'});
+    const sels=[...document.querySelectorAll('[data-name]')];
+    if(sels.some(s=>!s.value))return toast('Choose a product for every name');
+    const m={};sels.forEach(s=>m[norm(s.dataset.name)]={plat:V.plat,rname:norm(s.dataset.name),p:s.value});
+    const rows=Object.values(m),{error}=await sb.from('name_map').upsert(rows,{onConflict:'user_id,plat,rname'});
     if(error)return toast('Could not save: '+error.message);
     rows.forEach(r=>V.map[r.plat+'|'+r.rname]=r.p);return render();
   }
@@ -1427,7 +1456,8 @@ async function act(a,btn){
     if(!confirm('Apply '+pick.length+' changes? A backup will download first.'))return;
     save('backup-'+TODAY+'.json',new Blob([JSON.stringify(state)],{type:'application/json'}));
     btn.disabled=true;let failed=0;
-    for(const c of pick){const {error}=c.row?await sb.from('orders').insert(c.row):await sb.from('orders').update(c.u).eq('id',c.id);if(error)failed++}
+    for(const c of pick){const t=sb.from('orders');
+      const {error}=await(c.del?t.delete().eq('id',c.del):c.row?t.insert(c.row):t.update(c.u).eq('id',c.id));if(error)failed++}
     await loadAll();render();toast(failed?failed+' changes failed':'Changes applied');
   }
   if(a==='final'){
@@ -1447,7 +1477,7 @@ document.addEventListener('change',async e=>{
   if(t.dataset.col){V.col[t.dataset.col]=+t.value;V.items=null}
   if(t.id==='vfile'&&t.files[0]){try{await read(t.files[0]);render()}catch(x){toast(x.message)}}
 });
-const base=draw;draw=function(){base();if(location.hash==='#verify')render()};
+const prevDraw=draw;draw=function(){prevDraw();if(location.hash==='#verify')render()};
 })();
 </script>
   <script>
